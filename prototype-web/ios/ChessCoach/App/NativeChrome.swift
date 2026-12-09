@@ -145,7 +145,7 @@ private struct NativeTabItem: View {
             VStack(spacing: 2) {
                 icon
                 Text(section.title)
-                    .font(AppTheme.manrope(10.5, selected ? .semibold : .medium))
+                    .font(AppTheme.manrope(10.5, selected ? .semiBold : .medium))
                     .foregroundStyle(selected ? AppTheme.green : AppTheme.mutedDim)
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
