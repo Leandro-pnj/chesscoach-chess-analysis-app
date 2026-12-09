@@ -113,37 +113,12 @@ struct NativeTabBar: View {
         HStack(spacing: 0) {
             ForEach(AppSection.allCases) { section in
                 let selected = model.section == section
-                Button {
+                NativeTabItem(section: section, selected: selected) {
                     guard !selected else { return }
                     withAnimation(.easeOut(duration: 0.18)) {
                         model.select(section)
                     }
-                } label: {
-                    VStack(spacing: 2) {
-                        ZStack {
-                            if selected {
-                                Capsule()
-                                    .fill(AppTheme.green.opacity(0.14))
-                                    .frame(width: 46, height: 27)
-                            }
-                            Image(systemName: section.icon)
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(selected ? AppTheme.green : AppTheme.mutedDim)
-                        }
-                        .frame(height: 27)
-
-                        Text(section.title)
-                            .font(AppTheme.manrope(10.5, selected ? .semibold : .medium))
-                            .foregroundStyle(selected ? AppTheme.green : AppTheme.mutedDim)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.78)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(section.title)
-                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
         .padding(.top, 6)
@@ -157,6 +132,44 @@ struct NativeTabBar: View {
                 .fill(AppTheme.line.opacity(0.65))
                 .frame(height: 0.5)
         }
+    }
+}
+
+private struct NativeTabItem: View {
+    let section: AppSection
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                icon
+                Text(section.title)
+                    .font(AppTheme.manrope(10.5, selected ? .semibold : .medium))
+                    .foregroundStyle(selected ? AppTheme.green : AppTheme.mutedDim)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(section.title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var icon: some View {
+        ZStack {
+            if selected {
+                Capsule()
+                    .fill(AppTheme.green.opacity(0.14))
+                    .frame(width: 46, height: 27)
+            }
+            Image(systemName: section.icon)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(selected ? AppTheme.green : AppTheme.mutedDim)
+        }
+        .frame(height: 27)
     }
 }
 
