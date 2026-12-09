@@ -1,0 +1,268 @@
+{
+  "puzzles": [
+    {
+      "id": "3-6k1/8/8/4K3/8/8/8/2Q5 w - - 0 1",
+      "fen": "6k1/8/8/4K3/8/8/8/2Q5 w - - 0 1",
+      "moves": 3,
+      "solution": {
+        "from": "e5",
+        "to": "f6",
+        "san": "Kf6",
+        "uci": "e5f6"
+      },
+      "line": [
+        {
+          "from": "e5",
+          "to": "f6",
+          "san": "Kf6",
+          "uci": "e5f6"
+        },
+        {
+          "from": "g8",
+          "to": "h7",
+          "san": "Kh7",
+          "uci": "g8h7"
+        },
+        {
+          "from": "c1",
+          "to": "c7",
+          "san": "Qc7+",
+          "uci": "c1c7"
+        },
+        {
+          "from": "h7",
+          "to": "g8",
+          "san": "Kg8",
+          "uci": "h7g8"
+        },
+        {
+          "from": "c7",
+          "to": "g7",
+          "san": "Qg7#",
+          "uci": "c7g7"
+        }
+      ],
+      "material": "Dame"
+    },
+    {
+      "id": "3-k7/8/8/K7/R7/8/8/8 w - - 0 1",
+      "fen": "k7/8/8/K7/R7/8/8/8 w - - 0 1",
+      "moves": 3,
+      "solution": {
+        "from": "a5",
+        "to": "b6",
+        "san": "Kb6+",
+        "uci": "a5b6"
+      },
+      "line": [
+        {
+          "from": "a5",
+          "to": "b6",
+          "san": "Kb6+",
+          "uci": "a5b6"
+        },
+        {
+          "from": "a8",
+          "to": "b8",
+          "san": "Kb8",
+          "uci": "a8b8"
+        },
+        {
+          "from": "b6",
+          "to": "c6",
+          "san": "Kc6",
+          "uci": "b6c6"
+        },
+        {
+          "from": "b8",
+          "to": "c8",
+          "san": "Kc8",
+          "uci": "b8c8"
+        },
+        {
+          "from": "a4",
+          "to": "a8",
+          "san": "Ra8#",
+          "uci": "a4a8"
+        }
+      ],
+      "material": "Tour"
+    },
+    {
+      "id": "3-8/3K4/7Q/1k6/8/8/4R3/8 w - - 0 1",
+      "fen": "8/3K4/7Q/1k6/8/8/4R3/8 w - - 0 1",
+      "moves": 3,
+      "solution": {
+        "from": "h6",
+        "to": "c1",
+        "san": "Qc1",
+        "uci": "h6c1"
+      },
+      "line": [
+        {
+          "from": "h6",
+          "to": "c1",
+          "san": "Qc1",
+          "uci": "h6c1"
+        },
+        {
+          "from": "b5",
+          "to": "b4",
+          "san": "Kb4",
+          "uci": "b5b4"
+        },
+        {
+          "from": "e2",
+          "to": "b2",
+          "san": "Rb2+",
+          "uci": "e2b2"
+        },
+        {
+          "from": "b4",
+          "to": "a5",
+          "san": "Ka5",
+          "uci": "b4a5"
+        },
+        {
+          "from": "c1",
+          "to": "a1",
+          "san": "Qa1#",
+          "uci": "c1a1"
+        }
+      ],
+      "material": "Dame et tour"
+    },
+    {
+      "id": "3-8/6k1/8/2K5/8/8/2R2R2/8 w - - 0 1",
+      "fen": "8/6k1/8/2K5/8/8/2R2R2/8 w - - 0 1",
+      "moves": 3,
+      "solution": {
+        "from": "c2",
+        "to": "c1",
+        "san": "Rc1",
+        "uci": "c2c1"
+      },
+      "line": [
+        {
+          "from": "c2",
+          "to": "c1",
+          "san": "Rc1",
+          "uci": "c2c1"
+        },
+        {
+          "from": "g7",
+          "to": "h6",
+          "san": "Kh6",
+          "uci": "g7h6"
+        },
+        {
+          "from": "c1",
+          "to": "g1",
+          "san": "Rg1",
+          "uci": "c1g1"
+        },
+        {
+          "from": "h6",
+          "to": "h5",
+          "san": "Kh5",
+          "uci": "h6h5"
+        },
+        {
+          "from": "f2",
+          "to": "h2",
+          "san": "Rh2#",
+          "uci": "f2h2"
+        }
+      ],
+      "material": "Deux tours"
+    },
+    {
+      "id": "3-8/3K4/R7/8/6R1/8/8/2k5 w - - 0 1",
+      "fen": "8/3K4/R7/8/6R1/8/8/2k5 w - - 0 1",
+      "moves": 3,
+      "solution": {
+        "from": "g4",
+        "to": "g2",
+        "san": "Rg2",
+        "uci": "g4g2"
+      },
+      "line": [
+        {
+          "from": "g4",
+          "to": "g2",
+          "san": "Rg2",
+          "uci": "g4g2"
+        },
+        {
+          "from": "c1",
+          "to": "b1",
+          "san": "Kb1",
+          "uci": "c1b1"
+        },
+        {
+          "from": "a6",
+          "to": "c6",
+          "san": "Rc6",
+          "uci": "a6c6"
+        },
+        {
+          "from": "b1",
+          "to": "a1",
+          "san": "Ka1",
+          "uci": "b1a1"
+        },
+        {
+          "from": "c6",
+          "to": "c1",
+          "san": "Rc1#",
+          "uci": "c6c1"
+        }
+      ],
+      "material": "Deux tours"
+    },
+    {
+      "id": "3-8/k7/8/2K2R2/8/8/8/8 w - - 0 1",
+      "fen": "8/k7/8/2K2R2/8/8/8/8 w - - 0 1",
+      "moves": 3,
+      "solution": {
+        "from": "c5",
+        "to": "c6",
+        "san": "Kc6",
+        "uci": "c5c6"
+      },
+      "line": [
+        {
+          "from": "c5",
+          "to": "c6",
+          "san": "Kc6",
+          "uci": "c5c6"
+        },
+        {
+          "from": "a7",
+          "to": "b8",
+          "san": "Kb8",
+          "uci": "a7b8"
+        },
+        {
+          "from": "f5",
+          "to": "a5",
+          "san": "Ra5",
+          "uci": "f5a5"
+        },
+        {
+          "from": "b8",
+          "to": "c8",
+          "san": "Kc8",
+          "uci": "b8c8"
+        },
+        {
+          "from": "a5",
+          "to": "a8",
+          "san": "Ra8#",
+          "uci": "a5a8"
+        }
+      ],
+      "material": "Tour"
+    }
+  ]
+}

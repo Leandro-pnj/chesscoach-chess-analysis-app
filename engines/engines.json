@@ -1,0 +1,26 @@
+[
+  {
+    "name": "Stockfish 19",
+    "label": "Force max",
+    "path": "engines/stockfish-windows-x86-64-universal.exe",
+    "version": "19",
+    "theoretical_elo": 3600,
+    "options": { "Threads": 4, "Hash": 512, "MultiPV": 3 }
+  },
+  {
+    "name": "Stockfish 19",
+    "label": "Elo 2200",
+    "path": "engines/stockfish-windows-x86-64-universal.exe",
+    "version": "19",
+    "theoretical_elo": 2200,
+    "options": { "Threads": 2, "MultiPV": 3, "UCI_LimitStrength": true, "UCI_Elo": 2200 }
+  },
+  {
+    "name": "Stockfish 19",
+    "label": "Skill 8 (~1600)",
+    "path": "engines/stockfish-windows-x86-64-universal.exe",
+    "version": "19",
+    "theoretical_elo": 1600,
+    "options": { "Threads": 2, "Skill Level": 8 }
+  }
+]

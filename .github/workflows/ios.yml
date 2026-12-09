@@ -1,0 +1,93 @@
+name: Build unsigned iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "prototype-web/**"
+      - ".github/workflows/ios.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select the newest installed Xcode
+        run: |
+          set -euo pipefail
+          latest="$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -r | head -n 1 || true)"
+          if [ -n "${latest}" ]; then
+            sudo xcode-select -s "${latest}"
+          fi
+          xcodebuild -version
+          xcodebuild -showsdks | tail -n 20
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: prototype-web/package-lock.json
+
+      - name: Install web dependencies
+        working-directory: prototype-web
+        run: npm ci
+
+      - name: Typecheck and test the web application
+        working-directory: prototype-web
+        run: |
+          npm run typecheck
+          npm run test
+
+      - name: Build the web bundle and copy it into the iOS target
+        run: bash prototype-web/ios/scripts/prepare-web.sh
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        working-directory: prototype-web/ios
+        run: xcodegen generate
+
+      - name: Build the unsigned app
+        working-directory: prototype-web/ios
+        run: |
+          xcodebuild \
+            -project ChessCoach.xcodeproj \
+            -scheme ChessCoach \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package the IPA
+        run: |
+          set -euo pipefail
+          APP="prototype-web/ios/build/Build/Products/Release-iphoneos/ChessCoach.app"
+          test -d "${APP}"
+          rm -rf Payload ChessCoach-unsigned.ipa
+          mkdir Payload
+          cp -R "${APP}" Payload/ChessCoach.app
+          ditto -c -k --sequesterRsrc --keepParent Payload ChessCoach-unsigned.ipa
+          ls -lh ChessCoach-unsigned.ipa
+
+      - name: Upload the IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChessCoach-unsigned-ipa
+          path: ChessCoach-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14

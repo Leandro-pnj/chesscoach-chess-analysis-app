@@ -1,0 +1,22 @@
+# Dependencies and build output
+node_modules/
+dist/
+prototype-web/node_modules/
+prototype-web/dist/
+
+# Xcode output
+prototype-web/ios/build/
+prototype-web/ios/DerivedData/
+prototype-web/ios/ChessCoach.xcodeproj/
+**/xcuserdata/
+**/*.xcuserstate
+
+# Local Windows engine binary (not used by CI; 103 MB)
+engines/*.exe
+
+# Generated iOS web bundle
+prototype-web/ios/ChessCoach/Web/*
+!prototype-web/ios/ChessCoach/Web/.gitignore
+
+.DS_Store
+Thumbs.db

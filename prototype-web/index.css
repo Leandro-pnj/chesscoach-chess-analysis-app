@@ -1,0 +1,477 @@
+@import "@fontsource-variable/manrope";
+@import "@fontsource-variable/jetbrains-mono";
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --bg: #080c0f;
+  --bg-soft: #0b1115;
+  --panel: #0f151a;
+  --panel-raised: #131b21;
+  --panel-soft: #0c1217;
+  --line: #202a31;
+  --line-soft: #182127;
+  --text: #edf2ef;
+  --muted: #91a09a;
+  --muted-dim: #66756f;
+  --green: #65e6a4;
+  --green-deep: #1b7d55;
+  --green-soft: rgba(101, 230, 164, 0.1);
+  --blue: #75a8ff;
+  --blue-soft: rgba(117, 168, 255, 0.1);
+  --amber: #f5b960;
+  --red: #ff7a76;
+  --radius: 14px;
+  font-family: "Manrope Variable", "Manrope", system-ui, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  overflow-x: hidden;
+}
+
+@layer base {
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+}
+
+button {
+  cursor: pointer;
+}
+
+::selection {
+  background: rgba(101, 230, 164, 0.28);
+  color: #fff;
+}
+
+.font-mono {
+  font-family: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+}
+
+.app-bg {
+  background: var(--bg);
+}
+
+.panel {
+  background: #0f151a;
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.02);
+}
+
+.panel-soft {
+  background: #0c1217;
+  border: 1px solid var(--line-soft);
+}
+
+.hairline {
+  border-color: var(--line);
+}
+
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: #2a373d transparent;
+}
+.scroll-thin::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.scroll-thin::-webkit-scrollbar-thumb {
+  background: #2a373d;
+  border-radius: 8px;
+}
+.scroll-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.focus-ring:focus-visible {
+  outline: 2px solid rgba(101, 230, 164, 0.65);
+  outline-offset: 2px;
+}
+
+.glass-input {
+  background: #0a1014;
+  border: 1px solid #232f36;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.glass-input:hover {
+  border-color: #33444c;
+}
+.glass-input:focus-within {
+  border-color: rgba(101, 230, 164, 0.45);
+}
+
+.btn-primary {
+  background: #57d795;
+  color: #06241a;
+  border: 1px solid #7be8b3;
+  box-shadow: none;
+  transition: filter 0.16s ease, transform 0.16s ease;
+}
+.btn-primary:hover {
+  filter: brightness(1.06);
+}
+.btn-primary:active {
+  transform: translateY(1px);
+}
+
+.btn-ghost {
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid #26323a;
+  color: #d5deda;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+.btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.055);
+  border-color: #33444d;
+}
+
+.tab-active {
+  background: #1b2827;
+  color: #9df1c4;
+}
+
+.board-wrap {
+  box-shadow: 0 16px 32px rgba(0, 0, 0, 0.32), 0 2px 0 rgba(255, 255, 255, 0.04) inset;
+}
+
+.light-square {
+  background: #ebe7d5;
+}
+.dark-square {
+  background: #789382;
+}
+
+.piece-img {
+  filter: drop-shadow(0 2px 1.5px rgba(0, 0, 0, 0.28));
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.piece-slide {
+  animation-name: piece-slide;
+  animation-duration: 200ms;
+  animation-timing-function: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  animation-fill-mode: both;
+  will-change: transform;
+}
+@keyframes piece-slide {
+  from {
+    transform: translate(var(--slide-from-x, 0%), var(--slide-from-y, 0%));
+  }
+  to {
+    transform: translate(0%, 0%);
+  }
+}
+.no-animations .piece-slide,
+.no-animations .animate-fade-up,
+.no-animations .animate-fade-in,
+.no-animations .animate-scale-in,
+.no-animations .pulse-dot,
+.no-animations .analyzing-sweep,
+.no-animations .coach-bubble-in,
+.no-animations .coach-bubble-out,
+.no-animations .coach-typing-dot,
+.no-animations .coach-badge-pop {
+  animation: none !important;
+}
+.no-animations *,
+.no-animations *::before,
+.no-animations *::after {
+  transition-duration: 0.01ms !important;
+  transition-delay: 0ms !important;
+}
+
+.piece-drag {
+  filter: drop-shadow(0 10px 12px rgba(0, 0, 0, 0.5));
+  transform: scale(1.08);
+  will-change: transform;
+}
+
+.arrow-glow-green {
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
+}
+.arrow-glow-blue {
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
+}
+.arrow-glow-violet {
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
+}
+.arrow-glow-gold {
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
+}
+.arrow-glow-red {
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
+}
+
+.coach-bubble-in {
+  animation: coach-bubble-in 1.15s ease both;
+}
+.coach-bubble-out {
+  animation: coach-bubble-out 0.9s ease both;
+}
+@keyframes coach-bubble-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes coach-bubble-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+}
+.coach-typing-dot {
+  animation: coach-typing-dot 1.1s ease-in-out infinite;
+}
+@keyframes coach-typing-dot {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.35;
+  }
+  30% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+.coach-badge-pop {
+  animation: coach-badge-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes coach-badge-pop {
+  from {
+    transform: scale(0.55);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.eval-white {
+  background: linear-gradient(180deg, #f3f3eb, #d7d8cb);
+}
+
+.dot-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.card-studded {
+  background-image: radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.05) 1px, transparent 0);
+  background-size: 16px 16px;
+}
+
+.animate-fade-up {
+  animation: fade-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-fade-in {
+  animation: fade-in 0.25s ease both;
+}
+.animate-scale-in {
+  animation: scale-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgba(101, 230, 164, 0.3);
+  }
+  50% {
+    opacity: 0.72;
+    box-shadow: 0 0 0 4px rgba(101, 230, 164, 0);
+  }
+}
+.pulse-dot {
+  animation: pulse-dot 2.2s infinite;
+}
+
+@keyframes bar-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+.analyzing-sweep {
+  animation: bar-sweep 1.15s ease-in-out infinite;
+}
+
+@keyframes spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.spin-slow {
+  animation: spin-slow 1.1s linear infinite;
+}
+
+.tooltip-wrap {
+  position: relative;
+}
+.tooltip-wrap .tooltip {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(3px);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.tooltip-wrap:hover .tooltip {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.soft-divider {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #243037 18%, #243037 82%, transparent);
+}
+
+/* ------------------------------------------------------------------ */
+/* iOS native shell                                                    */
+/* The SwiftUI host adds .ios-embed. Desktop navigation is rendered by  */
+/* the shell, and dialogs follow the iOS bottom-sheet convention.       */
+/* ------------------------------------------------------------------ */
+html.ios-embed,
+html.ios-embed body {
+  overscroll-behavior: none;
+  background: #080c0f;
+}
+
+html.ios-embed body {
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.ios-embed button,
+html.ios-embed a {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+html.ios-embed .board-size {
+  max-width: min(100%, 560px);
+}
+
+html.ios-embed .modal-overlay {
+  align-items: flex-end !important;
+  padding: 0 !important;
+}
+
+html.ios-embed .modal-panel {
+  width: 100% !important;
+  max-width: 100% !important;
+  max-height: calc(100dvh - 18px) !important;
+  border-radius: 20px 20px 0 0 !important;
+  border-bottom: none !important;
+  padding-bottom: env(safe-area-inset-bottom);
+  animation: ios-sheet-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html.ios-embed .modal-overlay > button:first-child {
+  background: rgba(3, 6, 7, 0.85);
+}
+
+@keyframes ios-sheet-in {
+  from {
+    opacity: 0.6;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+
+input[type="range"] {
+  accent-color: var(--green);
+}
+
+.no-native-scroll {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-native-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.board-size {
+  width: 100%;
+  max-width: min(510px, max(300px, calc(100vh - 385px)));
+  margin-inline: auto;
+}
+
+.board-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 25px;
+  height: 23px;
+  border-radius: 5px;
+  color: #778a80;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.board-control:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.055);
+  color: #d4e2db;
+}
+.board-control:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}

@@ -1,0 +1,12 @@
+# Xcode
+ChessCoach.xcodeproj/
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# Generated web bundle (run scripts/prepare-web.* before building)
+ChessCoach/Web/*
+!ChessCoach/Web/.gitignore
+
+.DS_Store

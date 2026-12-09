@@ -1,0 +1,33 @@
+{
+  "category": "sécurité",
+  "findings": [
+    {
+      "file": "package.json",
+      "line": 0,
+      "severity": "medium",
+      "title": "Dépendance externe potentiellement sensible",
+      "description": "Le package onnxruntime-web est utilisé pour l'inférence ML et pourrait avoir des implications de sécurité si mal configuré.",
+      "recommendation": "S'assurer que le modèle ML est propre et ne contient pas de code malveillant.",
+      "evidence": "\"onnxruntime-web\": \"^1.26.0\""
+    },
+    {
+      "file": "lib/settings.ts",
+      "line": 104,
+      "severity": "medium", 
+      "title": "Stockage local non chiffré",
+      "description": "Les préférences utilisateur sont stockées dans localStorage sans chiffrement.",
+      "recommendation": "Considérer le chiffrement des données sensibles dans localStorage.",
+      "evidence": "localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));"
+    },
+    {
+      "file": "App.tsx",
+      "line": 884,
+      "severity": "low",
+      "title": "Notification avec HTML potentiel",
+      "description": "Les notifications utilisent du HTML qui pourrait potentiellement être manipulé si les données ne sont pas sanitizées.",
+      "recommendation": "Sanitizer le contenu des notifications ou utiliser du texte pur.",
+      "evidence": "className={`animate-fade-up fixed bottom-4 right-4 z-[70] flex max-w-[340px] items-start gap-2.5 rounded-xl border px-3.5 py-3 text-[10.5px] leading-relaxed shadow-[0_18px_50px_rgba(0,0,0,0.45)] backdrop-blur-xl ${toast.tone === \"error\" ? \"border-[#663c39] bg-[#241614]/95 text-[#f3b4b0]\" : toast.tone === \"info\" ? \"border-[#34464e] bg-[#111b20]/95 text-[#b4c8d0]\" : \"border-[#345a45] bg-[#12231b]/95 text-[#b9e9cf]\"}`}"
+    }
+  ],
+  "pass_complete": false
+}
