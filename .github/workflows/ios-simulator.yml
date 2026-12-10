@@ -1,0 +1,111 @@
+name: iOS simulator smoke test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/ios-simulator.yml"
+      - "prototype-web/ios/ChessCoach/**"
+      - "prototype-web/ios/project.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select the newest installed Xcode
+        run: |
+          set -euo pipefail
+          latest="$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -r | head -n 1 || true)"
+          if [ -n "${latest}" ]; then
+            sudo xcode-select -s "${latest}"
+          fi
+          xcodebuild -version
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: prototype-web/package-lock.json
+
+      - name: Install web dependencies
+        working-directory: prototype-web
+        run: npm ci
+
+      - name: Build the web bundle and copy it into the iOS target
+        run: bash prototype-web/ios/scripts/prepare-web.sh
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        working-directory: prototype-web/ios
+        run: xcodegen generate
+
+      - name: Build for the iOS simulator
+        working-directory: prototype-web/ios
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project ChessCoach.xcodeproj \
+            -scheme ChessCoach \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Boot a simulator, install and launch ChessCoach
+        run: |
+          set -euo pipefail
+          UDID="$(xcrun simctl list devices available -j | python3 -c '
+import json, sys
+data = json.load(sys.stdin)
+for runtime in sorted(data["devices"], reverse=True):
+    if "iOS" not in runtime:
+        continue
+    for device in data["devices"][runtime]:
+        if device.get("isAvailable") and "iPhone" in device.get("name", ""):
+            print(device["udid"])
+            sys.exit(0)
+sys.exit(1)
+')"
+          echo "Simulator: ${UDID}"
+          xcrun simctl boot "${UDID}" 2>/dev/null || true
+          xcrun simctl bootstatus "${UDID}" -b
+          APP="prototype-web/ios/build/Build/Products/Debug-iphonesimulator/ChessCoach.app"
+          test -d "${APP}"
+          xcrun simctl install "${UDID}" "${APP}"
+          xcrun simctl launch "${UDID}" com.chesscoach.ios
+          sleep 10
+          xcrun simctl io "${UDID}" screenshot simulator-10s.png
+          sleep 25
+          xcrun simctl io "${UDID}" screenshot simulator-35s.png
+          xcrun simctl spawn "${UDID}" log show --style compact --last 5m \
+            --predicate 'processImagePath CONTAINS "ChessCoach"' > simulator-log.txt || true
+          tail -n 200 simulator-log.txt || true
+
+      - name: Upload simulator evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator-evidence
+          path: |
+            simulator-10s.png
+            simulator-35s.png
+            simulator-log.txt
+          if-no-files-found: warn
+          retention-days: 7
