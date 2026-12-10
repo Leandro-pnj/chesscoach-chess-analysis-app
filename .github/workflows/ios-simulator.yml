@@ -79,18 +79,8 @@ jobs:
       - name: Boot a simulator, install and launch ChessCoach
         run: |
           set -euo pipefail
-          UDID="$(xcrun simctl list devices available -j | python3 -c '
-import json, sys
-data = json.load(sys.stdin)
-for runtime in sorted(data["devices"], reverse=True):
-    if "iOS" not in runtime:
-        continue
-    for device in data["devices"][runtime]:
-        if device.get("isAvailable") and "iPhone" in device.get("name", ""):
-            print(device["udid"])
-            sys.exit(0)
-sys.exit(1)
-')"
+          UDID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ { print $2; exit }')"
+          test -n "${UDID}"
           echo "Simulator: ${UDID}"
           xcrun simctl boot "${UDID}" 2>/dev/null || true
           xcrun simctl bootstatus "${UDID}" -b
