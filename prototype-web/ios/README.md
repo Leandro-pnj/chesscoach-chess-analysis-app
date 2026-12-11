@@ -28,6 +28,8 @@ Sur macOS/Linux, remplacer l'étape 2 par `bash ios/scripts/prepare-web.sh`.
 Choisir son équipe de signature dans Xcode, puis lancer sur un iPhone iOS 17+.
 Pour installer sans Mac local, utiliser le workflow GitHub Actions
 `.github/workflows/ios.yml` et suivre [SIDESTORE.md](SIDESTORE.md).
+Le workflow `.github/workflows/ios-simulator.yml` compile et lance l'app dans
+un simulateur iPhone pour vérifier le démarrage, sans signature.
 
 ## Documentation
 

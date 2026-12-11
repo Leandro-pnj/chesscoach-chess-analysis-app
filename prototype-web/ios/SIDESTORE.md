@@ -55,10 +55,11 @@ La racine du dépôt doit être le dossier `build-chesscoach-chess-analysis-app`
    conservé).
 
 2. Ouvrir l'onglet **Actions** → **Build unsigned iOS IPA** → **Run workflow**.
-3. Attendre la fin du job (environ 10 à 20 minutes : tests web, build Xcode,
+3. Attendre la fin du job (environ 4 à 10 minutes : tests web, build Xcode,
    packaging).
-4. Télécharger l'artefact **ChessCoach-unsigned-ipa**.
-5. Décompresser l'archive : elle contient `ChessCoach-unsigned.ipa`.
+4. Télécharger l'artefact **ChessCoach-unsigned-ipa** : c'est une archive ZIP.
+5. Décompresser l'archive : elle contient le fichier **`ChessCoach-unsigned.ipa`**.
+   C'est ce fichier `.ipa` qu'il faut donner à SideStore, **pas le ZIP**.
 
 Le workflow :
 
@@ -69,10 +70,10 @@ Le workflow :
 - compile en Release pour `iphoneos` avec `CODE_SIGNING_ALLOWED=NO` ;
 - produit un IPA avec `Payload/ChessCoach.app`.
 
-Il utilise le Xcode le plus récent installé sur le runner macOS. Pour bénéficier
-du SDK iOS 26 (apparence Liquid Glass), vérifier que le runner dispose de
-Xcode 26 ; sinon, l'app reste compatible iOS 26 mais avec l'apparence de la
-version SDK utilisée.
+Il utilise le Xcode **stable** le plus récent installé sur le runner macOS
+(pas une bêta). Pour bénéficier du SDK iOS 26 (apparence Liquid Glass),
+vérifier que le runner dispose de Xcode 26 ; sinon, l'app reste compatible
+iOS 26 mais avec l'apparence de la version SDK utilisée.
 
 ### Option B — Mac local
 
@@ -166,6 +167,7 @@ et le modèle de vision sont chargés depuis le bundle local, pas depuis Interne
 | Caméra refusée | Réglages → ChessCoach → Caméra. La simulation n'a pas de caméra. |
 | Partage indisponible | Utiliser le bouton Partager du bilan ; la feuille iOS doit s'ouvrir. Sinon, copier le texte et vérifier que l'app n'est pas en mode restreint. |
 | « Unable to install » | Bundle ID déjà utilisé, limite de 3 apps, ou certificat expiré. Changer le bundle ID ou rafraîchir. |
+| SideStore refuse le fichier / « Invalid IPA » | L'artefact GitHub est un ZIP. Le décompresser et importer le `.ipa` qu'il contient, pas le ZIP. |
 | L'app se ferme au lancement | Signature invalide/expirée, ou IPA corrompu. Réinstaller via SideStore ; vérifier que l'IPA contient bien le dossier `Web/` (environ 17 Mo). |
 | Les données ont disparu | L'app a été supprimée/réinstallée, ou le port/origine a changé. Garder le port fixe et mettre à jour sans désinstaller. |
 | iOS 26 : style inattendu | Reconstruire avec Xcode 26 pour le SDK iOS 26 ; sinon l'app reste fonctionnelle avec l'apparence du SDK précédent. |
