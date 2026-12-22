@@ -60,7 +60,7 @@ final class SystemPiPController: NSObject {
             controller.delegate = nil
         }
         pipController = nil
-        layer.sampleBufferRenderer.flush()
+        layer.flush()
         layer.removeFromSuperlayer()
         container?.removeFromSuperview()
         container = nil
@@ -103,16 +103,11 @@ final class SystemPiPController: NSObject {
         if let container, container.superview != nil { return true }
         guard let view = Self.hostView() else { return false }
         let container = UIView(
-            frame: CGRect(
-                x: 0,
-                y: max(0, view.bounds.height - 1),
-                width: 1,
-                height: 1
-            )
+            frame: CGRect(x: -320, y: 0, width: 300, height: 100)
         )
         container.backgroundColor = .clear
         container.isUserInteractionEnabled = false
-        container.autoresizingMask = [.flexibleTopMargin, .flexibleRightMargin]
+        container.alpha = 0.01
         layer.frame = container.bounds
         layer.videoGravity = .resizeAspect
         layer.backgroundColor = UIColor.clear.cgColor
@@ -172,10 +167,10 @@ final class SystemPiPController: NSObject {
             sampleBufferOut: &sample
         )
         guard status == noErr, let sample else { return }
-        if layer.sampleBufferRenderer.status == .failed {
-            layer.sampleBufferRenderer.flush()
+        if layer.status == .failed {
+            layer.flush()
         }
-        layer.sampleBufferRenderer.enqueue(sample)
+        layer.enqueue(sample)
     }
 
     private func makeFormat(for buffer: CVPixelBuffer) -> CMVideoFormatDescription? {
@@ -249,6 +244,12 @@ extension SystemPiPController: AVPictureInPictureControllerDelegate {
     ) {
         onStateChange?("unavailable")
     }
+
+    func pictureInPictureControllerShouldProhibitBackgroundAudioPlayback(
+        _ pictureInPictureController: AVPictureInPictureController
+    ) -> Bool {
+        false
+    }
 }
 
 extension SystemPiPController: AVPictureInPictureSampleBufferPlaybackDelegate {
@@ -282,10 +283,8 @@ extension SystemPiPController: AVPictureInPictureSampleBufferPlaybackDelegate {
 
     func pictureInPictureController(
         _ pictureInPictureController: AVPictureInPictureController,
-        skipByInterval skipInterval: CMTime,
-        completion completionHandler: @escaping () -> Void
-    ) {
+        skipByInterval skipInterval: CMTime
+    ) async {
         _ = skipInterval
-        completionHandler()
     }
 }
