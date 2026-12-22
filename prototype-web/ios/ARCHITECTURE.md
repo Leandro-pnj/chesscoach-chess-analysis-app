@@ -13,7 +13,7 @@ n'est réécrite en Swift.
 
 | Approche | Parité fonctionnelle | Risque | Effort |
 |---|---|---|---|
-| Réécriture SwiftUI complète | Faible au départ : 700 Ko de TypeScript, Stockfish WASM, ONNX, 9 exercices, 270 tests | Très élevé : chaque règle doit être re-testée, divergence probable | Très important |
+| Réécriture SwiftUI complète | Faible au départ : 700 Ko de TypeScript, Stockfish WASM, ONNX, 9 exercices, 271 tests | Très élevé : chaque règle doit être re-testée, divergence probable | Très important |
 | WebView + contenu en ligne | Moyenne | Dépend du réseau, origine différente, localStorage et API instables | Faible mais fragile |
 | **Coque SwiftUI + WKWebView + serveur HTTP local** | **Élevée : le bundle web validé est embarqué tel quel** | Moyen : limites propres à WKWebView (capture d'écran, WASM, permissions) | Maîtrisé |
 
@@ -199,6 +199,7 @@ WKWebView de l'application.
 | `{type:"share", items:[{kind:"image", base64, mime, filename}]}` | Ouvre `UIActivityViewController` avec le PNG du bilan. |
 | `{type:"direct-start"}` | Affiche la feuille `RPSystemBroadcastPickerView` (extension `com.chesscoach.ios.broadcast`) et arme la réception des frames sur le serveur HTTP local. |
 | `{type:"direct-card", png, width, height}` | Décode la mini-carte PNG (canvas web) et l'envoie à la PiP système (`AVSampleBufferDisplayLayer`). |
+| `{type:"direct-pip-reclaim"}` | Demande au natif de reprendre la PiP système (bouton « Reprendre la PiP », app au premier plan). |
 | `{type:"direct-stop"}` | Demande l'arrêt de la diffusion, arrête la PiP système et la lecture des frames. |
 
 ### Natif → web
@@ -212,7 +213,7 @@ WKWebView de l'application.
 | `chesscoach:open-guide` | Ouvre le Guide. |
 | `chesscoach:escape` | Ferme toute modale / sélection. |
 | `chesscoach:direct-frame` (`detail`: base64 JPEG) | Une frame locale de la diffusion, transmise à `DirectCapture` (2 Hz). |
-| `chesscoach:direct-state` (`detail`: JSON `{broadcast, pip, message}`) | État de la diffusion ReplayKit et de la PiP système (`started`, `stopped`, `failed` ; `active`, `inactive`, `unavailable`). |
+| `chesscoach:direct-state` (`detail`: JSON `{broadcast, pip, message}`) | État de la diffusion ReplayKit et de la PiP système (`started`, `stopped`, `failed` ; `active`, `inactive`, `suspended`, `unavailable`). |
 
 ### Direct : extension, HTTP local et PiP
 
@@ -231,8 +232,18 @@ WKWebView de l'application.
   `public/pieces`, badge circulaire blanc).
 - `SystemPiPController` convertit chaque PNG en `CMSampleBuffer` et l'enqueue
   dans un `AVSampleBufferDisplayLayer` placé hors écran dans la hiérarchie de
-  la fenêtre (300×100 pt). `AVPictureInPictureController` l'utilise comme
+  la fenêtre (960×540 pt). `AVPictureInPictureController` l'utilise comme
   source ; un heartbeat d'une seconde garde la PiP vivante entre deux coups.
+- **Démarrage et reprise** : iOS n'autorise qu'une PiP à la fois. Le contrôleur
+  observe `isPictureInPicturePossible`, `isPictureInPictureActive` et
+  `isPictureInPictureSuspended`, réessaie les démarrages échoués avec un délai
+  progressif (0,5 s → 4 s) et un watchdog d'1,2 s, garde la dernière frame en
+  mémoire pendant la suspension, rafraîchit la couche avant chaque démarrage, et
+  redémarre automatiquement la PiP quand une autre app l'a suspendue ou quand
+  l'app revient au premier plan. Si une autre app utilise la PiP, l'interface
+  passe en état « PiP en pause » (carte flottante interne) avec le bouton
+  « Reprendre la PiP » (`direct-pip-reclaim`) ; la PiP ChessCoach reprend
+  automatiquement le dessus dès que possible.
 - La PiP système est **réservée au mode Direct** : elle ne s'affiche pas pour
   Live caméra. Le mode audio d'arrière-plan (`UIBackgroundModes: audio`,
   session `.playback`) maintient l'app active pendant la diffusion.
@@ -320,7 +331,9 @@ SideStore avec le même bundle ID les conserve).
    bascule sur la fenêtre flottante interne du web (visible seulement dans
    l'application). La PiP système étant dessinée au-dessus des apps, elle peut
    être incluse par ReplayKit dans les frames si elle recouvre l'échiquier : il
-   suffit de la déplacer.
+   suffit de la déplacer. iOS ne permet pas de verrouiller la PiP contre une
+   autre app : le contrôleur réessaie et redémarre la sienne automatiquement,
+   et le bouton « Reprendre la PiP » force la reprise au retour dans l'app.
 2. **Téléchargement PNG → feuille de partage.** iOS ne propose pas de
    « Télécharger » dans une WebView. Le PNG est remis à `UIActivityViewController`
    (Enregistrer l'image, Messages, Mail, AirDrop…).
@@ -407,7 +420,7 @@ prototype-web/
 cd prototype-web
 npm ci
 npm run typecheck
-npm run test          # 27 fichiers, 270 tests (dont les tests Direct)
+npm run test          # 27 fichiers, 271 tests (dont les tests Direct)
 npm run build
 ```
 
@@ -450,7 +463,7 @@ embarquée, la feuille de diffusion ne la propose pas.
 
 ### Mode Direct : à exécuter
 
-- `npm run typecheck`, `npm run test` (27 fichiers, 270 tests attendus) et
+- `npm run typecheck`, `npm run test` (27 fichiers, 271 tests attendus) et
   `npm run build`.
 - Preview web (Chrome/Edge) : onglet Direct, `getDisplayMedia`, Document PiP,
   carte « Meilleur coup », perte d'échiquier → « Recherche de l'échiquier… »,

@@ -41,6 +41,8 @@ final class WebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, W
                 model?.startDirect()
             case "direct-stop":
                 model?.stopDirect()
+            case "direct-pip-reclaim":
+                model?.reclaimDirectPiP()
             case "direct-card":
                 if let png = body["png"] as? String {
                     let width = (body["width"] as? NSNumber)?.intValue ?? 960

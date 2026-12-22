@@ -1,7 +1,7 @@
 # ChessCoach iOS
 
 Portage iPhone de l'application web ChessCoach validée. Le cœur React,
-Stockfish WASM, la vision ONNX et les 270 tests restent inchangés ; une coque
+Stockfish WASM, la vision ONNX et les 271 tests restent inchangés ; une coque
 SwiftUI native fournit la navigation, l'en-tête, les feuilles iOS, la caméra,
 la PiP système (mode Direct), le partage et le presse-papiers.
 

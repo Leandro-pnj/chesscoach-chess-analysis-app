@@ -58,6 +58,7 @@ interface AnalyzeViewProps {
   onStartDirect: () => void;
   onStopDirect: () => void;
   onReopenDirectPiP: () => void;
+  onReclaimDirectPiP: () => void;
   onAnalyze: () => void;
   onStop: () => void;
   onUserEloChange: (elo: number) => void;
@@ -109,6 +110,7 @@ export default function AnalyzeView({
   onStartDirect,
   onStopDirect,
   onReopenDirectPiP,
+  onReclaimDirectPiP,
   onAnalyze,
   onStop,
   onUserEloChange,
@@ -189,6 +191,7 @@ export default function AnalyzeView({
             onStartDirect={onStartDirect}
             onStopDirect={onStopDirect}
             onReopenDirectPiP={onReopenDirectPiP}
+            onReclaimDirectPiP={onReclaimDirectPiP}
             onNotify={onNotify}
           />
           <BoardArea

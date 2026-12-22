@@ -81,7 +81,7 @@ export async function shareImage(blob: Blob, filename: string): Promise<boolean>
 }
 
 export type NativeBroadcastState = "waiting" | "started" | "stopped" | "failed";
-export type NativePipState = "inactive" | "active" | "unavailable";
+export type NativePipState = "inactive" | "active" | "suspended" | "unavailable";
 
 export interface NativeDirectState {
   broadcast?: NativeBroadcastState;
@@ -103,6 +103,11 @@ export function sendDirectStop(): void {
   postToNative({ type: "direct-stop" });
 }
 
+/** Ask the iOS shell to take the system PiP back (e.g. after another app). */
+export function sendDirectReclaimPiP(): void {
+  postToNative({ type: "direct-pip-reclaim" });
+}
+
 /** Send the mini-card (rendered from a canvas) to the system PiP on iPhone. */
 export function sendDirectCard(pngBase64: string, width: number, height: number): void {
   postToNative({ type: "direct-card", png: pngBase64, width, height });
@@ -120,7 +125,7 @@ export function onDirectFrame(handler: (base64: string) => void): () => void {
 }
 
 const BROADCAST_STATES: NativeBroadcastState[] = ["waiting", "started", "stopped", "failed"];
-const PIP_STATES: NativePipState[] = ["inactive", "active", "unavailable"];
+const PIP_STATES: NativePipState[] = ["inactive", "active", "suspended", "unavailable"];
 
 /** Broadcast / PiP lifecycle reported by the iOS shell. */
 export function onDirectNativeState(handler: (state: NativeDirectState) => void): () => void {

@@ -50,6 +50,7 @@ interface SourcePanelProps {
   onStartDirect: () => void;
   onStopDirect: () => void;
   onReopenDirectPiP: () => void;
+  onReclaimDirectPiP: () => void;
   onNotify: (message: string, tone?: "success" | "error" | "info") => void;
 }
 
@@ -71,6 +72,7 @@ export default function SourcePanel({
   onStartDirect,
   onStopDirect,
   onReopenDirectPiP,
+  onReclaimDirectPiP,
   onNotify,
 }: SourcePanelProps) {
   const ios = isIOSNative();
@@ -218,11 +220,13 @@ export default function SourcePanel({
       ? "Ouverture de la fenêtre PiP…"
       : direct.pip === "document"
       ? "Fenêtre PiP du navigateur · reste au premier plan"
+      : direct.pip === "suspended"
+      ? "PiP en pause (une autre app l'utilise) · Reprendre pour la récupérer"
       : direct.pip === "native"
-      ? "PiP système · reste au-dessus des autres apps"
+      ? "PiP système · reste au-dessus des autres apps · reprise automatique"
       : direct.pip === "floating"
       ? ios
-        ? "Fenêtre flottante interne · PiP système indisponible"
+        ? "Fenêtre flottante interne · PiP système arrêtée ou indisponible"
         : isDocumentPiPSupported()
         ? "Fenêtre flottante interne · PiP fermée"
         : "Fenêtre flottante interne · déplaçable et redimensionnable"
@@ -502,10 +506,19 @@ export default function SourcePanel({
                   Rouvrir la PiP
                 </button>
               )}
+              {ios && direct.active && (direct.pip === "suspended" || direct.pip === "floating") && (
+                <button
+                  onClick={onReclaimDirectPiP}
+                  className="ml-auto rounded-md border border-[#2d4a3e] bg-[#13221b] px-2 py-1 text-[9.5px] font-semibold text-[#9be3bd] transition hover:border-[#3d6b56]"
+                >
+                  Reprendre la PiP
+                </button>
+              )}
             </div>
             <div className="mt-1 px-0.5 text-[9.5px] leading-relaxed text-[#7d9187]">
               PiP : meilleur coup absolu Stockfish (pleine force), jamais le coup adapté à l'Elo · classification du
-              meilleur coup · rien n'est envoyé.
+              meilleur coup · rien n'est envoyé. La PiP système reprend automatiquement le dessus si une autre app
+              l'utilise.
             </div>
             <div className="mt-0.5 px-0.5 text-[9px] text-[#6f8378]">
               Permission :{" "}

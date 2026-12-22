@@ -21,6 +21,7 @@ function renderPanel(
   const onStartDirect = vi.fn();
   const onStopDirect = vi.fn();
   const onReopenDirectPiP = vi.fn();
+  const onReclaimDirectPiP = vi.fn();
   render(
     <SourcePanel
       activeTab={activeTab}
@@ -39,10 +40,11 @@ function renderPanel(
       onStartDirect={onStartDirect}
       onStopDirect={onStopDirect}
       onReopenDirectPiP={onReopenDirectPiP}
+      onReclaimDirectPiP={onReclaimDirectPiP}
       onNotify={() => undefined}
     />
   );
-  return { setActiveTab, onStartDirect, onStopDirect, onReopenDirectPiP };
+  return { setActiveTab, onStartDirect, onStopDirect, onReopenDirectPiP, onReclaimDirectPiP };
 }
 
 describe("SourcePanel Direct tab", () => {
@@ -73,5 +75,24 @@ describe("SourcePanel Direct tab", () => {
       (screen.getByRole("button", { name: "Démarrer" }) as HTMLButtonElement).disabled
     ).toBe(true);
     expect(onStartDirect).not.toHaveBeenCalled();
+  });
+
+  it("offers Reprendre la PiP when another app suspends the system PiP", () => {
+    const iosWindow = window as Window & { __CHESSCOACH_IOS__?: boolean };
+    iosWindow.__CHESSCOACH_IOS__ = true;
+    try {
+      const { onReclaimDirectPiP } = renderPanel("direct", {
+        ...EMPTY_DIRECT,
+        active: true,
+        phase: "live",
+        fen: START_FEN,
+        pip: "suspended",
+      });
+      expect(screen.getByText(/PiP en pause/)).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Reprendre la PiP" }));
+      expect(onReclaimDirectPiP).toHaveBeenCalledTimes(1);
+    } finally {
+      delete iosWindow.__CHESSCOACH_IOS__;
+    }
   });
 });

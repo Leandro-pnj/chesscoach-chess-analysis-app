@@ -107,6 +107,8 @@ export default function DirectPiP({
   }, [active, mode, key]);
 
   if (!active) return null;
-  if (mode === "floating") return <FloatingDirectCard model={card} />;
+  if (mode === "floating" || mode === "suspended") {
+    return <FloatingDirectCard model={card} />;
+  }
   return null;
 }

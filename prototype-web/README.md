@@ -40,7 +40,7 @@ npm run serve      # http://127.0.0.1:4173  (PORT=… pour changer)
 Autres commandes :
 
 ```bash
-npm test           # 270 tests, dont un test avec le vrai Stockfish WASM
+npm test           # 271 tests, dont un test avec le vrai Stockfish WASM
 npm run typecheck  # tsc --noEmit
 npm run train:vision
 ```
@@ -73,7 +73,7 @@ npm run train:vision
 - **Live écran 2 Hz** : `getDisplayMedia`, capture de l'onglet/fenêtre, reconnaissance locale, analyse automatique à chaque coup. La lecture « Auto » détecte si l'échiquier est affiché avec les Blancs ou les Noirs en bas ; un contrôle manuel du sens et du trait reste disponible. Si la permission est refusée, l'état « Permission denied » est affiché — aucune capture factice.
 - **Direct (meilleur coup en PiP)** : troisième onglet `Direct` à droite de `Live` (`Photo / capture · Live caméra · Direct`). Une capture d'écran continue de l'autre application ou de l'onglet contenant l'échiquier est reconnue à 2 Hz avec le même recognizer, puis la position est chargée dans l'analyseur et Stockfish pleine force est relancé automatiquement. La carte **« Meilleur coup »** reste affichée en continu et se met à jour à chaque coup : grand texte `E2→E4`, pièce SVG de `public/pieces`, badge circulaire blanc avec le symbole de la classification dans sa couleur, fond de la couleur de la classification. Elle affiche le **meilleur coup absolu** (`analysis.best`) et **sa** classification (`analysis.best.classification`), jamais le coup adapté à l'Elo. Sans échiquier détecté, la PiP reste affichée et montre « Recherche de l'échiquier… ».
   - **Web** : `getDisplayMedia` ; **Document Picture-in-Picture** (Chrome/Edge) pour la carte, sinon fenêtre flottante interne déplaçable et redimensionnable ;
-  - **iPhone** : extension ReplayKit « Broadcast Upload » (capture de l'écran des autres apps), envoi local des images JPEG au serveur HTTP de l'application sur `127.0.0.1:41783` (aucun groupe d'apps requis, compatible signature gratuite SideStore), **PiP système** (`AVPictureInPictureController` + `AVSampleBufferDisplayLayer`) ; la mini-carte est rendue en PNG depuis un canvas web et envoyée au natif par le pont `chesscoach`. Le flux reste local, rien n'est envoyé.
+  - **iPhone** : extension ReplayKit « Broadcast Upload » (capture de l'écran des autres apps), envoi local des images JPEG au serveur HTTP de l'application sur `127.0.0.1:41783` (aucun groupe d'apps requis, compatible signature gratuite SideStore), **PiP système** (`AVPictureInPictureController` + `AVSampleBufferDisplayLayer`) ; la PiP redémarre automatiquement si son démarrage échoue et reprend le dessus si une autre app l'utilise (bouton « Reprendre la PiP » dans le panneau Direct) ; la mini-carte est rendue en PNG depuis un canvas web et envoyée au natif par le pont `chesscoach`. Le flux reste local, rien n'est envoyé.
 
 ---
 
@@ -227,7 +227,7 @@ prototype-web/
 │  └─ settings.ts           préférences persistées
 ├─ public/engine/           Stockfish WASM + licence GPL
 ├─ public/pieces/           pièces SVG
-├─ tests/                   27 fichiers, 270 tests, fixtures réelles
+├─ tests/                   27 fichiers, 271 tests, fixtures réelles
 ├─ server.mjs               serveur de production statique
 └─ vite.config.ts           configuration Vite
 ```
@@ -264,10 +264,10 @@ Couverture :
 - Chess.com : formule de précision, perte en centipions, Elo estimé, PGN et `%clk`, ouverture `ECOUrl`, client API (404, 429, 5xx, réseau, pseudo invalide, archives partielles), coach factuel, résumé texte et précision par phase ;
 - entraînement : persistance des compteurs et de l'historique enrichi (meilleur coup, perte, Elo, FEN), compatibilité des anciens résultats, rejet des entrées invalides et limite de 40 résultats ;
 - identité Chess.com : normalisation du profil, persistance, clé historique en secours, initiales ;
-- mode **Direct** : onglet Direct à droite de Live, carte « Recherche de l'échiquier… » sans échiquier, « Analyse de la position… » avant le résultat, meilleur coup absolu et sa classification (jamais le coup adapté), pièce SVG et rendu de la carte, contrôles Démarrer/Arrêter et permission ;
+- mode **Direct** : onglet Direct à droite de Live, carte « Recherche de l'échiquier… » sans échiquier, « Analyse de la position… » avant le résultat, meilleur coup absolu et sa classification (jamais le coup adapté), pièce SVG et rendu de la carte, contrôles Démarrer/Arrêter et permission, état « PiP en pause » et bouton « Reprendre la PiP » quand une autre app utilise la PiP système ;
 - **moteur réel** : Stockfish 19 Lite WASM lancé en Node, meilleur coup, `score mate` positif et négatif, `searchmoves`, arrêt propre.
 
-Suite : **270 tests** répartis sur 27 fichiers, dont les tests dédiés au mode Direct (à confirmer avec `npm test`).
+Suite : **271 tests** répartis sur 27 fichiers, dont les tests dédiés au mode Direct (à confirmer avec `npm test`).
 
 ---
 
@@ -279,7 +279,7 @@ Suite : **270 tests** répartis sur 27 fichiers, dont les tests dédiés au mode
 - Les explications du coach décrivent des faits observables (capture, pièce en prise, échec, mat, matériel, évaluation, meilleur coup, ouverture). Ce n'est pas une analyse tactique exhaustive.
 - Le Live écran nécessite l'autorisation de partage d'écran du navigateur ; sans elle, l'application affiche l'erreur réelle et ne simule rien.
 - Le mode Direct web nécessite `getDisplayMedia` et, pour la carte au premier plan, l'API **Document Picture-in-Picture** (Chrome/Edge). Sur Safari/Firefox, ou si la fenêtre PiP est refusée/fermée, la carte reste dans une **fenêtre flottante interne** déplaçable et redimensionnable ; le bouton « Rouvrir la PiP » n'apparaît que si l'API est disponible.
-- Sur iPhone, le mode Direct nécessite un appareil réel et l'extension **Broadcast Upload** `com.chesscoach.ios.broadcast` embarquée dans l'application. Aucun groupe d'apps n'est requis : l'extension envoie les images à la boucle locale de l'app (`127.0.0.1:41783`), ce qui fonctionne avec la signature gratuite SideStore. Le simulateur ne teste ni la diffusion ReplayKit ni la PiP système. Si la PiP système est indisponible, l'application le signale et utilise la fenêtre flottante interne (visible seulement dans l'application). La PiP système est dessinée au-dessus des apps : si ReplayKit l'inclut dans la capture et qu'elle recouvre l'échiquier, déplacez-la hors de l'échiquier.
+- Sur iPhone, le mode Direct nécessite un appareil réel et l'extension **Broadcast Upload** `com.chesscoach.ios.broadcast` embarquée dans l'application. Aucun groupe d'apps n'est requis : l'extension envoie les images à la boucle locale de l'app (`127.0.0.1:41783`), ce qui fonctionne avec la signature gratuite SideStore. Le simulateur ne teste ni la diffusion ReplayKit ni la PiP système. iOS n'autorise qu'une PiP à la fois : une autre app peut suspendre celle de ChessCoach, qui la reprend automatiquement (reprise après un échec de démarrage, redémarrage à la suspension, action « Reprendre la PiP » au retour dans l'app). Si la PiP système reste indisponible, l'application le signale et utilise la fenêtre flottante interne (visible seulement dans l'application). La PiP système est dessinée au-dessus des apps : si ReplayKit l'inclut dans la capture et qu'elle recouvre l'échiquier, déplacez-la hors de l'échiquier.
 - Stockfish Lite WASM est single-thread : la profondeur atteinte dépend du temps par coup.
 - La classification reste une estimation par points attendus, pas un verdict humain.
 - Le retour de 3 s compare le coup à l'analyse de la position précédente. Si cette analyse n'est pas encore disponible (analyse automatique désactivée ou coup joué trop vite), aucun retour n'est affiché.

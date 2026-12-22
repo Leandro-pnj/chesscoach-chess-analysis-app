@@ -66,6 +66,10 @@ final class WebShellModel: ObservableObject {
         systemPiP.update(pngBase64: pngBase64, width: width, height: height)
     }
 
+    func reclaimDirectPiP() {
+        systemPiP.reclaim()
+    }
+
     private func sendDirectState(
         broadcast: String? = nil,
         pip: String? = nil,

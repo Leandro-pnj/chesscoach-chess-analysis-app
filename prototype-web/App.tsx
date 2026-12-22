@@ -64,6 +64,7 @@ import {
   hasNativeBridge,
   isIOSNative,
   postToNative,
+  sendDirectReclaimPiP,
   type NativeDirectState,
 } from "./lib/platform";
 
@@ -744,6 +745,9 @@ export default function App() {
       if (state.pip === "active") {
         return current.pip === "native" ? current : { ...current, pip: "native" };
       }
+      if (state.pip === "suspended") {
+        return current.pip === "suspended" ? current : { ...current, pip: "suspended" };
+      }
       if (state.pip === "unavailable" || state.pip === "inactive") {
         return current.pip === "floating" ? current : { ...current, pip: "floating" };
       }
@@ -806,6 +810,17 @@ export default function App() {
         setDirect((current) => (current.active ? { ...current, pip: "floating" } : current));
       });
   }, []);
+
+  const reclaimDirectPiP = useCallback(() => {
+    if (!directRef.current?.isActive) return;
+    if (isIOSNative() && hasNativeBridge()) {
+      // Native reports active/inactive/suspended as the reclaim proceeds; once
+      // native is active again the web card effect sends the current PNG.
+      sendDirectReclaimPiP();
+      return;
+    }
+    reopenDirectPiP();
+  }, [reopenDirectPiP]);
 
   const startLive = async () => {
     if (liveRef.current?.active) return;
@@ -1155,6 +1170,7 @@ export default function App() {
           onStartDirect={() => void startDirect()}
           onStopDirect={stopDirect}
           onReopenDirectPiP={reopenDirectPiP}
+          onReclaimDirectPiP={reclaimDirectPiP}
           onAnalyze={() => void runAnalysis(currentFen, { force: true })}
           onStop={stopAnalysis}
           onUserEloChange={updateUserElo}
