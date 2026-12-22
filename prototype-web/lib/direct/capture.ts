@@ -75,10 +75,11 @@ function describeCaptureError(error: unknown): string {
  * Continuous "Direct" capture: a screen recording of another tab/window/app.
  *
  * - Web: `getDisplayMedia`, sampled at 2 Hz and recognized locally.
- * - iPhone: the ReplayKit broadcast extension writes JPEG frames into the
- *   shared App Group container; the native shell forwards them here. Nothing
- *   ever leaves the device. The rest of the pipeline is the same recognizer
- *   used by Live (`recognizePositionAdvanced`, 2 Hz).
+ * - iPhone: the ReplayKit broadcast extension posts JPEG frames to the app's
+ *   loopback HTTP server (127.0.0.1:41783); the native shell forwards them
+ *   here. Nothing ever leaves the device, and no App Group is required. The
+ *   rest of the pipeline is the same recognizer used by Live
+ *   (`recognizePositionAdvanced`, 2 Hz).
  */
 export class DirectCapture {
   private stream: MediaStream | null = null;

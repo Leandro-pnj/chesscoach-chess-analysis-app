@@ -43,7 +43,6 @@ targets:
         PRODUCT_NAME: ChessCoach
         INFOPLIST_FILE: ChessCoach/Resources/Info.plist
         PRODUCT_MODULE_NAME: ChessCoach
-        CODE_SIGN_ENTITLEMENTS: ChessCoach/ChessCoach.entitlements
     dependencies:
       - target: ChessCoachBroadcast
         embed: true
@@ -57,7 +56,6 @@ targets:
       - path: ChessCoachBroadcast
         excludes:
           - Info.plist
-          - ChessCoachBroadcast.entitlements
       - path: Shared
     settings:
       base:
@@ -65,7 +63,6 @@ targets:
         PRODUCT_NAME: ChessCoachBroadcast
         PRODUCT_MODULE_NAME: ChessCoachBroadcast
         INFOPLIST_FILE: ChessCoachBroadcast/Info.plist
-        CODE_SIGN_ENTITLEMENTS: ChessCoachBroadcast/ChessCoachBroadcast.entitlements
         GENERATE_INFOPLIST_FILE: NO
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"

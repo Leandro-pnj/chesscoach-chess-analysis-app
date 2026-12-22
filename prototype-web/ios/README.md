@@ -43,9 +43,8 @@ un simulateur iPhone pour vérifier le démarrage, sans signature.
 ```
 ios/
 ├── project.yml                  # projet XcodeGen (app + extension Broadcast)
-├── Shared/                      # DirectShared.swift (groupe d'apps)
+├── Shared/                      # DirectShared.swift (port HTTP local)
 ├── ChessCoach/
-│   ├── ChessCoach.entitlements  # groupe d'apps
 │   ├── App/                     # SwiftUI, en-tête, tab bar, modèle, PiP système
 │   ├── Shell/                   # serveur local, pont WKWebView
 │   ├── Resources/               # Info.plist, polices, icône, logo
@@ -60,8 +59,9 @@ ios/
 - `Live écran` devient `Live caméra` : WKWebView n'expose pas
   `getDisplayMedia` à une app tierce.
 - Le mode **Direct** utilise l'extension ReplayKit `ChessCoachBroadcast`
-  (`com.chesscoach.ios.broadcast`), le groupe d'apps `group.com.chesscoach.ios`
-  et la PiP système. La signature doit inclure le groupe d'apps et l'extension.
+  (`com.chesscoach.ios.broadcast`) et la PiP système. L'extension poste les
+  frames JPEG sur le serveur HTTP local de l'app (`127.0.0.1:41783`) : aucun
+  groupe d'apps n'est requis pour la signature gratuite SideStore.
 - Le PNG du bilan passe par la feuille de partage iOS au lieu d'un
   téléchargement.
 - Le simulateur ne teste ni la caméra, ni la diffusion ReplayKit, ni la PiP

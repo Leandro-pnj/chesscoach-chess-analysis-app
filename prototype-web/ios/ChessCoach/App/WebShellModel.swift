@@ -45,6 +45,7 @@ final class WebShellModel: ObservableObject {
     // MARK: - Direct (screen broadcast + system PiP)
 
     func startDirect() {
+        server?.setDirectStop(false)
         showBroadcastPicker = true
         directBroadcast.start()
     }
@@ -54,6 +55,7 @@ final class WebShellModel: ObservableObject {
     }
 
     func stopDirect() {
+        server?.setDirectStop(true)
         showBroadcastPicker = false
         directBroadcast.stop()
         systemPiP.stop()
@@ -124,6 +126,12 @@ final class WebShellModel: ObservableObject {
         let server = WebAssetServer(root: webRoot)
         do {
             _ = try await server.start()
+            server.onDirectFrame = { [weak self] data in
+                self?.directBroadcast.receiveHTTPFrame(data)
+            }
+            server.onDirectBroadcast = { [weak self] active in
+                self?.directBroadcast.receiveHTTPBroadcast(active: active)
+            }
             self.server = server
             let webView = makeWebView()
             self.webView = webView
@@ -295,6 +303,7 @@ final class WebShellModel: ObservableObject {
         bootTimeout?.cancel()
         bootTimeout = nil
         showBroadcastPicker = false
+        server?.setDirectStop(true)
         directBroadcast.stop()
         systemPiP.stop()
         if let webView {

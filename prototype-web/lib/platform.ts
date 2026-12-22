@@ -90,9 +90,10 @@ export interface NativeDirectState {
 }
 
 /**
- * Ask the iOS shell to present the ReplayKit broadcast picker, start polling
- * the shared App Group frames and open the system PiP. The web app has already
- * rendered its first "Recherche de l'échiquier…" card when this is sent.
+ * Ask the iOS shell to present the ReplayKit broadcast picker and open the
+ * system PiP. The extension posts local frames to the app's loopback server;
+ * the web app has already rendered its first "Recherche de l'échiquier…" card
+ * when this is sent.
  */
 export function sendDirectStart(): void {
   postToNative({ type: "direct-start" });

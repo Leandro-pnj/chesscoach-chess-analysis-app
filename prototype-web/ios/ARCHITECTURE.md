@@ -28,8 +28,9 @@ L'approche retenue est la troisième. Elle conserve :
 La coque native remplace uniquement ce qui doit l'être sur iPhone : navigation
 par tab bar, en-tête, feuilles modales, partage, presse-papiers et caméra. Le
 mode **Direct** ajoute une extension ReplayKit « Broadcast Upload » (capture de
-l'écran des autres apps), une PiP système et un groupe d'apps local ; la
-reconnaissance, l'analyse et le rendu de la carte restent dans le web validé.
+l'écran des autres apps), une PiP système et un transport HTTP local sur la
+boucle de l'application ; la reconnaissance, l'analyse et le rendu de la carte
+restent dans le web validé. Aucun groupe d'apps n'est requis.
 
 ### Pourquoi un serveur HTTP local
 
@@ -40,9 +41,10 @@ WKWebView refuse ou dégrade plusieurs fonctions sur `file://` :
 - les modules ES et certaines polices.
 
 Le bundle est donc servi depuis `http://127.0.0.1:41783/` par un petit serveur
-HTTP en lecture seule (`WebAssetServer`, Network.framework). Le port est fixe
-pour que l'origine — et donc le `localStorage` — reste stable entre deux
-lancements.
+HTTP local (`WebAssetServer`, Network.framework). Le port est fixe pour que
+l'origine — et donc le `localStorage` — reste stable entre deux lancements.
+Le mode Direct réutilise ce serveur pour recevoir les frames de l'extension
+ReplayKit sur des routes locales dédiées.
 
 ## 2. Vue d'ensemble
 
@@ -57,9 +59,9 @@ lancements.
 │  │                                │ WebAssetServer            │
 │  │                                │ (bundle Web/)             │
 │  │                                │                           │
-│  │                                │ Direct : App Group        │
-│  │                                │ ◄─ JPEG 2 Hz ─ Broadcast  │
-│  │                                │    Upload Extension       │
+│  │                                │ Direct : HTTP local       │
+│  │                                │ ◄─ POST JPEG 2 Hz ─       │
+│  │                                │    Broadcast Upload Ext.  │
 │  │                                │                           │
 │  │  PiP système ◄─ AVSampleBufferDisplayLayer ◄─ PNG (web)    │
 │  └── NativeTabBar   Analyse · Chess.com · Moteurs · Training │
@@ -99,13 +101,14 @@ qui préserve l'état de l'analyse, de la partie Chess.com et des exercices.
   - **Live caméra** (adaptation iOS de « Live écran ») : caméra arrière,
     aperçu, reconnaissance à 2 Hz, arrêt/démarrage ;
   - **Direct** : capture d'écran continue de l'autre app ou de l'onglet où se
-    trouve l'échiquier (extension ReplayKit « Broadcast Upload »), lecture
-    locale des JPEG par groupe d'apps, reconnaissance à 2 Hz, chargement dans
-    l'analyseur, analyse Stockfish pleine force, **PiP système** affichant le
-    meilleur coup absolu (`analysis.best`) et sa classification
-    (`analysis.best.classification`). La PiP reste ouverte et montre
-    « Recherche de l'échiquier… » sans échiquier ; bouton Démarrer/Arrêter,
-    état (recherche, direct, FPS/confiance), permission et erreurs ;
+    trouve l'échiquier (extension ReplayKit « Broadcast Upload »), réception
+    locale des JPEG par le serveur HTTP de l'application (`127.0.0.1:41783`),
+    reconnaissance à 2 Hz, chargement dans l'analyseur, analyse Stockfish
+    pleine force, **PiP système** affichant le meilleur coup absolu
+    (`analysis.best`) et sa classification (`analysis.best.classification`).
+    La PiP reste ouverte et montre « Recherche de l'échiquier… » sans
+    échiquier ; bouton Démarrer/Arrêter, état (recherche, direct,
+    FPS/confiance), permission et erreurs ;
   - **FEN** : saisie/validation, édition via la modale FEN.
 - Panneau d'analyse : profondeur, meilleur coup, variantes MultiPV,
   classification du coup, evaluation, progression, arrêt.
@@ -194,7 +197,7 @@ WKWebView de l'application.
 | `{type:"state", view, engine, identity, overlays}` | Met à jour l'onglet sélectionné, la pastille moteur et l'état des feuilles. |
 | `{type:"copy", text}` | Copie dans le presse-papiers iOS + retour haptique. |
 | `{type:"share", items:[{kind:"image", base64, mime, filename}]}` | Ouvre `UIActivityViewController` avec le PNG du bilan. |
-| `{type:"direct-start"}` | Affiche la feuille `RPSystemBroadcastPickerView` (extension `com.chesscoach.ios.broadcast`) et démarre la lecture des frames du groupe d'apps. |
+| `{type:"direct-start"}` | Affiche la feuille `RPSystemBroadcastPickerView` (extension `com.chesscoach.ios.broadcast`) et arme la réception des frames sur le serveur HTTP local. |
 | `{type:"direct-card", png, width, height}` | Décode la mini-carte PNG (canvas web) et l'envoie à la PiP système (`AVSampleBufferDisplayLayer`). |
 | `{type:"direct-stop"}` | Demande l'arrêt de la diffusion, arrête la PiP système et la lecture des frames. |
 
@@ -211,20 +214,25 @@ WKWebView de l'application.
 | `chesscoach:direct-frame` (`detail`: base64 JPEG) | Une frame locale de la diffusion, transmise à `DirectCapture` (2 Hz). |
 | `chesscoach:direct-state` (`detail`: JSON `{broadcast, pip, message}`) | État de la diffusion ReplayKit et de la PiP système (`started`, `stopped`, `failed` ; `active`, `inactive`, `unavailable`). |
 
-### Direct : extension, App Group et PiP
+### Direct : extension, HTTP local et PiP
 
 - L'extension **Broadcast Upload** `ChessCoachBroadcast` (`com.chesscoach.ios.broadcast`)
-  écrit dans le conteneur `group.com.chesscoach.ios` : `frame.jpg` (JPEG ≤ 1280 px,
-  ~2 i/s), `frame.json` (séquence + horodatage), `broadcast.json` (état actif) et
-  `stop.request` (arrêt demandé par l'app).
-- L'application lit ces fichiers toutes les 150 ms, envoie `direct-frame` au web
+  envoie ses images JPEG (≤ 1280 px, ~2 i/s) au serveur de l'application sur
+  `http://127.0.0.1:41783/direct/frame`. Elle signale son état par
+  `POST /direct/broadcast` (`{"active":true|false}`) et interroge
+  `GET /direct/stop` (`stop` ou `run`) toutes les 0,5 s pour s'arrêter quand
+  l'application le demande. Aucun groupe d'apps n'est utilisé : la signature
+  gratuite SideStore fonctionne.
+- Le serveur local, qui sert déjà le bundle web en `GET`/`HEAD`, accepte en
+  plus ces trois routes `POST`/`GET` réservées à la boucle locale (corps JPEG
+  limité à 2 Mo). L'application transmet chaque frame au web (`direct-frame`)
   et répond à `direct-card` par une mini-carte PNG rendue par le canvas web
   (fond de la couleur de la classification, grand texte `E2→E4`, pièce SVG de
   `public/pieces`, badge circulaire blanc).
 - `SystemPiPController` convertit chaque PNG en `CMSampleBuffer` et l'enqueue
-  dans un `AVSampleBufferDisplayLayer` placé dans la hiérarchie de la fenêtre
-  (1×1 pt, invisible). `AVPictureInPictureController` l'utilise comme source ;
-  un heartbeat d'une seconde garde la PiP vivante entre deux coups.
+  dans un `AVSampleBufferDisplayLayer` placé hors écran dans la hiérarchie de
+  la fenêtre (300×100 pt). `AVPictureInPictureController` l'utilise comme
+  source ; un heartbeat d'une seconde garde la PiP vivante entre deux coups.
 - La PiP système est **réservée au mode Direct** : elle ne s'affiche pas pour
   Live caméra. Le mode audio d'arrière-plan (`UIBackgroundModes: audio`,
   session `.playback`) maintient l'app active pendant la diffusion.
@@ -245,11 +253,13 @@ il ajoute `ios-embed` et active les mêmes écouteurs, sans pont natif.
   schémas `http(s)` et `mailto` partent dans l'application système.
 - Aucune donnée utilisateur n'est exposée au serveur local : il ne sert que
   des fichiers statiques du bundle.
-- Le serveur est en lecture seule (`GET`/`HEAD`), sans listing de répertoire,
-  avec protection contre les traversées de chemin.
+- Le serveur ne sert que des fichiers statiques en `GET`/`HEAD` (sans listing de
+  répertoire, avec protection contre les traversées de chemin) ; les seules
+  routes `POST` sont `/direct/frame` et `/direct/broadcast`, réservées à la
+  boucle locale de l'extension et limitées à 2 Mo.
 - La caméra et les images restent sur l'iPhone ; aucun flux n'est envoyé.
-- En mode Direct, les frames JPEG transitent uniquement par le conteneur local
-  du groupe d'apps entre l'extension ReplayKit et l'application. La PiP
+- En mode Direct, les frames JPEG transitent uniquement par la boucle locale
+  `127.0.0.1:41783` entre l'extension ReplayKit et l'application. La PiP
   système ne reçoit que le PNG de la mini-carte (`E2→E4`, pièce, badge).
 
 ## 6. Données et persistance
@@ -260,7 +270,7 @@ il ajoute `ios-embed` et active les mêmes écouteurs, sans pont natif.
 | Parties importées | `localStorage` → `chesscoach.games.v1` |
 | Entraînement | `localStorage` → `chesscoach.training.v1` |
 | Identité Chess.com | `localStorage` → `chesscoach.chesscom.username` (+ cache d'identité) |
-| Direct (extension ↔ app) | Groupe d'apps `group.com.chesscoach.ios` → `Direct/frame.jpg`, `frame.json`, `broadcast.json`, `stop.request` |
+| Direct (extension ↔ app) | HTTP local `127.0.0.1:41783` → `POST /direct/frame`, `POST /direct/broadcast`, `GET /direct/stop` |
 | Stockage WebKit | `WKWebsiteDataStore.default()` |
 
 L'origine est **stable** (`http://127.0.0.1:41783`). C'est la raison pour
@@ -303,13 +313,14 @@ SideStore avec le même bundle ID les conserve).
    l'icône changent en conséquence ; aucune image ne quitte l'iPhone.
    Le **mode Direct** apporte, lui, la capture d'écran des autres apps via une
    extension ReplayKit « Broadcast Upload » et la PiP système. Limites réelles :
-   appareil physique requis, groupe d'apps et extension dans le profil de
-   signature, feuille ReplayKit à démarrer par l'utilisateur, simulateur non
-   représentatif. Si la PiP système échoue, l'application bascule sur la fenêtre
-   flottante interne du web (visible seulement dans l'application) ; si le groupe
-   d'apps est absent, l'erreur est affichée dans le panneau Direct. La PiP
-   système étant dessinée au-dessus des apps, elle peut être incluse par ReplayKit
-   dans les frames si elle recouvre l'échiquier : il suffit de la déplacer.
+   appareil physique requis, extension dans le profil de signature, feuille
+   ReplayKit à démarrer par l'utilisateur, simulateur non représentatif. Aucun
+   groupe d'apps n'est requis : l'extension poste les frames sur la boucle
+   locale du serveur de l'application. Si la PiP système échoue, l'application
+   bascule sur la fenêtre flottante interne du web (visible seulement dans
+   l'application). La PiP système étant dessinée au-dessus des apps, elle peut
+   être incluse par ReplayKit dans les frames si elle recouvre l'échiquier : il
+   suffit de la déplacer.
 2. **Téléchargement PNG → feuille de partage.** iOS ne propose pas de
    « Télécharger » dans une WebView. Le PNG est remis à `UIActivityViewController`
    (Enregistrer l'image, Messages, Mail, AirDrop…).
@@ -358,9 +369,8 @@ prototype-web/
     ├── ARCHITECTURE.md             # ce document
     ├── SIDESTORE.md                # installation
     ├── Shared/
-    │   └── DirectShared.swift      # protocole de fichiers du groupe d'apps
+    │   └── DirectShared.swift      # port HTTP local partagé
     ├── ChessCoach/
-    │   ├── ChessCoach.entitlements # groupe d'apps
     │   ├── App/
     │   │   ├── ChessCoachApp.swift
     │   │   ├── RootView.swift
@@ -381,8 +391,7 @@ prototype-web/
     │   └── Web/                    # bundle web copié (généré)
     ├── ChessCoachBroadcast/
     │   ├── Info.plist              # NSExtension Broadcast Upload
-    │   ├── ChessCoachBroadcast.entitlements
-    │   └── SampleHandler.swift     # capture écran → JPEG 2 Hz dans App Group
+    │   └── SampleHandler.swift     # capture écran → POST JPEG 2 Hz local
     └── scripts/
         ├── prepare-web.ps1
         ├── prepare-web.sh
@@ -416,10 +425,11 @@ lancer sur un iPhone (iOS 17+). Le simulateur permet de tester l'interface,
 mais **pas** la caméra, la diffusion ReplayKit, la PiP système ni les
 performances WASM réelles.
 
-Pour le mode Direct sur appareil, la signature doit inclure le groupe d'apps
-`group.com.chesscoach.ios` (application et extension) et l'extension
-`com.chesscoach.ios.broadcast`. Sans ce groupe d'apps, le panneau Direct
-affiche une erreur explicite et utilise la fenêtre flottante interne.
+Pour le mode Direct sur appareil, l'extension `com.chesscoach.ios.broadcast`
+doit être embarquée dans l'application. Aucun groupe d'apps n'est requis :
+l'extension poste ses images sur `http://127.0.0.1:41783`, le serveur local de
+l'app. Une signature gratuite SideStore suffit ; si l'extension n'est pas
+embarquée, la feuille de diffusion ne la propose pas.
 
 ### Vérifications réalisées
 
@@ -470,8 +480,8 @@ affiche une erreur explicite et utilise la fenêtre flottante interne.
 ## 11. Évolutions possibles
 
 - **Capture d'écran réelle** : livrée en mode Direct (extension ReplayKit
-  « Broadcast Upload », groupe d'apps, PiP système). Reste à la valider sur un
-  appareil réel signé.
+  « Broadcast Upload », transport HTTP local, PiP système). Reste à la valider
+  sur un appareil réel.
 - **Coque 100 % native** : possible écran par écran, en réutilisant les
   modules TypeScript comme spécification et les tests comme filet. La coque
   actuelle permet justement de valider l'usage avant un tel investissement.

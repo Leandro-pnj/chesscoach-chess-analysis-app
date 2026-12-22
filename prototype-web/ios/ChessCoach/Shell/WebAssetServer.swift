@@ -11,7 +11,7 @@ import Network
 /// The server only answers `GET` and `HEAD`, only serves files below its root,
 /// and never lists a directory.
 final class WebAssetServer {
-    static let port: UInt16 = 41_783
+    static let port: UInt16 = DirectShared.port
 
     enum ServerError: LocalizedError {
         case portUnavailable
@@ -33,6 +33,19 @@ final class WebAssetServer {
     private let queue = DispatchQueue(label: "com.chesscoach.webassets", qos: .userInitiated)
     private var listener: NWListener?
     private var connections: [ObjectIdentifier: NWConnection] = [:]
+
+    /// Local Direct transport used by the ReplayKit broadcast extension (POST
+    /// /direct/frame, POST /direct/broadcast, GET /direct/stop). It works on
+    /// the same loopback origin as the web bundle, without an App Group.
+    var onDirectFrame: ((Data) -> Void)?
+    var onDirectBroadcast: ((Bool) -> Void)?
+    private var stopDirectRequested = false
+
+    func setDirectStop(_ requested: Bool) {
+        queue.sync {
+            self.stopDirectRequested = requested
+        }
+    }
 
     init(root: URL) {
         self.root = root.standardizedFileURL
@@ -133,17 +146,29 @@ final class WebAssetServer {
                 buffer.append(content)
             }
 
-            if buffer.count > 128 * 1024 {
+            if let headerEnd = buffer.range(of: Data("\r\n\r\n".utf8)) {
+                let header = buffer.subdata(in: 0..<headerEnd.lowerBound)
+                let length = Self.headerContentLength(in: header) ?? 0
+                if length < 0 || length > 2 * 1024 * 1024 {
+                    self.sendError(status: "413 Payload Too Large", on: connection)
+                    return
+                }
+                let bodyStart = headerEnd.upperBound
+                let expected = bodyStart + length
+                if buffer.count >= expected {
+                    let body = length > 0 ? buffer.subdata(in: bodyStart..<expected) : Data()
+                    self.handle(header: header, body: body, on: connection)
+                    return
+                }
+            } else if buffer.count > 128 * 1024 {
                 self.sendError(status: "431 Request Header Fields Too Large", on: connection)
                 return
             }
 
-            if let headerEnd = buffer.range(of: Data("\r\n\r\n".utf8)) {
-                let header = buffer.subdata(in: 0..<headerEnd.lowerBound)
-                self.handle(header: header, on: connection)
+            if buffer.count > 2 * 1024 * 1024 + 64 * 1024 {
+                self.sendError(status: "413 Payload Too Large", on: connection)
                 return
             }
-
             if isComplete || error != nil {
                 self.close(connection)
                 return
@@ -153,7 +178,7 @@ final class WebAssetServer {
         }
     }
 
-    private func handle(header: Data, on connection: NWConnection) {
+    private func handle(header: Data, body: Data, on connection: NWConnection) {
         guard let text = String(data: header, encoding: .utf8) else {
             sendError(status: "400 Bad Request", on: connection)
             return
@@ -170,11 +195,6 @@ final class WebAssetServer {
         }
 
         let method = String(parts[0]).uppercased()
-        guard method == "GET" || method == "HEAD" else {
-            sendError(status: "405 Method Not Allowed", on: connection, extraHeaders: ["Allow": "GET, HEAD"])
-            return
-        }
-
         var target = String(parts[1])
         if let query = target.firstIndex(of: "?") {
             target = String(target[..<query])
@@ -184,6 +204,15 @@ final class WebAssetServer {
         }
         guard target.hasPrefix("/"), let decoded = target.removingPercentEncoding else {
             sendError(status: "400 Bad Request", on: connection)
+            return
+        }
+
+        if decoded.hasPrefix("/direct/") {
+            handleDirect(path: decoded, method: method, body: body, on: connection)
+            return
+        }
+        guard method == "GET" || method == "HEAD" else {
+            sendError(status: "405 Method Not Allowed", on: connection, extraHeaders: ["Allow": "GET, HEAD"])
             return
         }
 
@@ -207,6 +236,92 @@ final class WebAssetServer {
         }
 
         sendFile(fileURL, method: method, on: connection)
+    }
+
+    // MARK: - Local Direct transport
+
+    private func handleDirect(path: String, method: String, body: Data, on connection: NWConnection) {
+        switch path {
+        case "/direct/frame":
+            guard method == "POST", !body.isEmpty else {
+                sendError(
+                    status: method == "POST" ? "400 Bad Request" : "405 Method Not Allowed",
+                    on: connection,
+                    extraHeaders: method == "POST" ? [:] : ["Allow": "POST"]
+                )
+                return
+            }
+            let frame = body
+            DispatchQueue.main.async { [weak self] in
+                self?.onDirectFrame?(frame)
+            }
+            sendEmpty(status: "204 No Content", on: connection)
+        case "/direct/broadcast":
+            guard method == "POST" else {
+                sendError(status: "405 Method Not Allowed", on: connection, extraHeaders: ["Allow": "POST"])
+                return
+            }
+            let active = Self.broadcastActive(in: body)
+            DispatchQueue.main.async { [weak self] in
+                self?.onDirectBroadcast?(active)
+            }
+            sendEmpty(status: "204 No Content", on: connection)
+        case "/direct/stop":
+            guard method == "GET" else {
+                sendError(status: "405 Method Not Allowed", on: connection, extraHeaders: ["Allow": "GET"])
+                return
+            }
+            sendText(stopDirectRequested ? "stop" : "run", on: connection)
+        default:
+            sendError(status: "404 Not Found", on: connection)
+        }
+    }
+
+    private func sendEmpty(status: String, on connection: NWConnection) {
+        var head = "HTTP/1.1 \(status)\r\n"
+        head += "Content-Length: 0\r\n"
+        head += "Cache-Control: no-store\r\n"
+        head += "Connection: close\r\n\r\n"
+        connection.send(content: Data(head.utf8), completion: .contentProcessed { [weak self] _ in
+            self?.close(connection)
+        })
+    }
+
+    private func sendText(_ text: String, on connection: NWConnection) {
+        let body = Data(text.utf8)
+        var head = "HTTP/1.1 200 OK\r\n"
+        head += "Content-Type: text/plain; charset=utf-8\r\n"
+        head += "Content-Length: \(body.count)\r\n"
+        head += "Cache-Control: no-store\r\n"
+        head += "Connection: close\r\n\r\n"
+        var response = Data(head.utf8)
+        response.append(body)
+        connection.send(content: response, completion: .contentProcessed { [weak self] _ in
+            self?.close(connection)
+        })
+    }
+
+    private static func headerContentLength(in header: Data) -> Int? {
+        guard let text = String(data: header, encoding: .utf8) else { return nil }
+        for line in text.components(separatedBy: "\r\n").dropFirst() {
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            let name = String(line[..<colon]).trimmingCharacters(in: .whitespaces).lowercased()
+            if name == "content-length" {
+                let value = String(line[line.index(after: colon)...])
+                    .trimmingCharacters(in: .whitespaces)
+                return Int(value)
+            }
+        }
+        return nil
+    }
+
+    private static func broadcastActive(in body: Data) -> Bool {
+        if let raw = try? JSONSerialization.jsonObject(with: body),
+           let object = raw as? [String: Any],
+           let active = object["active"] as? Bool {
+            return active
+        }
+        return String(data: body, encoding: .utf8)?.lowercased().contains("true") ?? false
     }
 
     private func sendFile(_ fileURL: URL, method: String, on connection: NWConnection) {
