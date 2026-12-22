@@ -155,6 +155,21 @@ export function pieceAsset(piece: { color: Color; type: PieceType }): string {
   return `/pieces/${piece.color}${piece.type.toUpperCase()}.svg`;
 }
 
+/** Piece standing on a square of a FEN, or null for an empty/invalid square. */
+export function pieceAtSquare(
+  fen: string,
+  square: string
+): { color: Color; type: PieceType } | null {
+  if (!/^[a-h][1-8]$/.test(square)) return null;
+  try {
+    const piece = new Chess(fen).get(square as Square);
+    if (!piece) return null;
+    return { color: piece.color as Color, type: piece.type as PieceType };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Square under a point measured from the board's top-left corner.
  * Used by drag & drop; the board may be flipped.

@@ -64,7 +64,7 @@ La racine du dépôt doit être le dossier `build-chesscoach-chess-analysis-app`
 Le workflow :
 
 - installe Node et les dépendances web ;
-- exécute `npm run typecheck` et les 263 tests ;
+- exécute `npm run typecheck` et les 270 tests ;
 - compile le bundle web et le copie dans `ios/ChessCoach/Web` ;
 - génère le projet avec XcodeGen ;
 - compile en Release pour `iphoneos` avec `CODE_SIGNING_ALLOWED=NO` ;

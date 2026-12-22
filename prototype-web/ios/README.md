@@ -1,9 +1,9 @@
 # ChessCoach iOS
 
 Portage iPhone de l'application web ChessCoach validée. Le cœur React,
-Stockfish WASM, la vision ONNX et les 263 tests restent inchangés ; une coque
+Stockfish WASM, la vision ONNX et les 270 tests restent inchangés ; une coque
 SwiftUI native fournit la navigation, l'en-tête, les feuilles iOS, la caméra,
-le partage et le presse-papiers.
+la PiP système (mode Direct), le partage et le presse-papiers.
 
 ## Démarrage rapide
 
@@ -42,12 +42,15 @@ un simulateur iPhone pour vérifier le démarrage, sans signature.
 
 ```
 ios/
-├── project.yml                  # projet XcodeGen
+├── project.yml                  # projet XcodeGen (app + extension Broadcast)
+├── Shared/                      # DirectShared.swift (groupe d'apps)
 ├── ChessCoach/
-│   ├── App/                     # SwiftUI, en-tête, tab bar, modèle
+│   ├── ChessCoach.entitlements  # groupe d'apps
+│   ├── App/                     # SwiftUI, en-tête, tab bar, modèle, PiP système
 │   ├── Shell/                   # serveur local, pont WKWebView
 │   ├── Resources/               # Info.plist, polices, icône, logo
 │   └── Web/                     # bundle web copié (généré)
+├── ChessCoachBroadcast/         # extension ReplayKit « Broadcast Upload »
 └── scripts/                     # préparation du bundle, icône
 ```
 
@@ -56,6 +59,10 @@ ios/
 - Le port local est fixe (`41783`) pour conserver l'origine du `localStorage`.
 - `Live écran` devient `Live caméra` : WKWebView n'expose pas
   `getDisplayMedia` à une app tierce.
+- Le mode **Direct** utilise l'extension ReplayKit `ChessCoachBroadcast`
+  (`com.chesscoach.ios.broadcast`), le groupe d'apps `group.com.chesscoach.ios`
+  et la PiP système. La signature doit inclure le groupe d'apps et l'extension.
 - Le PNG du bilan passe par la feuille de partage iOS au lieu d'un
   téléchargement.
-- Le simulateur ne teste ni la caméra ni les performances WASM réelles.
+- Le simulateur ne teste ni la caméra, ni la diffusion ReplayKit, ni la PiP
+  système, ni les performances WASM réelles.

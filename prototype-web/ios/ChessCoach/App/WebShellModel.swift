@@ -18,10 +18,69 @@ final class WebShellModel: ObservableObject {
     @Published private(set) var engineName = "Stockfish"
     @Published private(set) var engineError: String?
     @Published private(set) var engineRange: String?
+    @Published private(set) var showBroadcastPicker = false
 
     private var server: WebAssetServer?
     private var bridge: WebBridge?
     private var bootTimeout: Task<Void, Never>?
+    private let directBroadcast = DirectBroadcastController()
+    private let systemPiP = SystemPiPController()
+
+    init() {
+        directBroadcast.onFrame = { [weak self] base64 in
+            self?.send("chesscoach:direct-frame", detail: base64)
+        }
+        directBroadcast.onState = { [weak self] state, message in
+            guard let self else { return }
+            if state == "started" || state == "stopped" || state == "failed" {
+                self.showBroadcastPicker = false
+            }
+            self.sendDirectState(broadcast: state, message: message)
+        }
+        systemPiP.onStateChange = { [weak self] state in
+            self?.sendDirectState(pip: state)
+        }
+    }
+
+    // MARK: - Direct (screen broadcast + system PiP)
+
+    func startDirect() {
+        showBroadcastPicker = true
+        directBroadcast.start()
+    }
+
+    func dismissBroadcastPicker() {
+        showBroadcastPicker = false
+    }
+
+    func stopDirect() {
+        showBroadcastPicker = false
+        directBroadcast.stop()
+        systemPiP.stop()
+        sendDirectState(broadcast: "stopped", pip: "inactive")
+    }
+
+    func updateDirectCard(pngBase64: String, width: Int, height: Int) {
+        systemPiP.update(pngBase64: pngBase64, width: width, height: height)
+    }
+
+    private func sendDirectState(
+        broadcast: String? = nil,
+        pip: String? = nil,
+        message: String? = nil
+    ) {
+        var payload: [String: Any] = [:]
+        if let broadcast { payload["broadcast"] = broadcast }
+        if let pip { payload["pip"] = pip }
+        if let message, !message.isEmpty { payload["message"] = message }
+        guard !payload.isEmpty,
+              JSONSerialization.isValidJSONObject(payload),
+              let data = try? JSONSerialization.data(withJSONObject: payload),
+              let json = String(data: data, encoding: .utf8) else {
+            return
+        }
+        send("chesscoach:direct-state", detail: json)
+    }
 
     var hasOverlay: Bool { overlay != nil }
 
@@ -179,6 +238,9 @@ final class WebShellModel: ObservableObject {
     }
 
     func contentProcessTerminated() {
+        // The web state is gone with its content process: stop the ReplayKit
+        // broadcast reader and the system PiP so nothing stays orphaned.
+        stopDirect()
         guard let webView else { return }
         webView.reload()
     }
@@ -232,6 +294,9 @@ final class WebShellModel: ObservableObject {
     private func teardown() {
         bootTimeout?.cancel()
         bootTimeout = nil
+        showBroadcastPicker = false
+        directBroadcast.stop()
+        systemPiP.stop()
         if let webView {
             webView.stopLoading()
             if let bridge {

@@ -7,6 +7,8 @@ on:
     paths:
       - ".github/workflows/ios-simulator.yml"
       - "prototype-web/ios/ChessCoach/**"
+      - "prototype-web/ios/ChessCoachBroadcast/**"
+      - "prototype-web/ios/Shared/**"
       - "prototype-web/ios/project.yml"
 
 permissions:

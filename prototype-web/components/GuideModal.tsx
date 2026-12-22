@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   BookOpen,
   Camera,
+  Cast,
   Check,
   Cpu,
   Globe2,
@@ -126,7 +127,7 @@ export default function GuideModal({ open, onClose }: GuideModalProps) {
 
           {tab === "sources" && (
             <div role="tabpanel" id="guide-tabpanel-sources" aria-labelledby="guide-tab-sources" className="animate-fade-in space-y-2">
-              <h3 className="text-[14px] font-bold text-[#e9f2ed]">Deux sources, une seule position</h3>
+              <h3 className="text-[14px] font-bold text-[#e9f2ed]">Trois sources, une seule position</h3>
               <InfoCard title="Photo ou capture d'écran" icon={Camera}>
                 Glissez-déposez une image, utilisez <span className="font-mono">Ctrl+V</span> ou ouvrez un fichier. La
                 grille est détectée par couleurs dominantes et composante connexe, découpée en 64 cases, puis reconnue
@@ -137,6 +138,13 @@ export default function GuideModal({ open, onClose }: GuideModalProps) {
                 Partagez l'onglet ou la fenêtre du site d'échecs : la capture est lue à 2 Hz, reconnue, puis la
                 position est analysée automatiquement à chaque coup. L'analyse précédente est annulée. Aucune image ne
                 quitte l'appareil ; sans autorisation du navigateur, l'erreur réelle est affichée.
+              </InfoCard>
+              <InfoCard title="Direct (meilleur coup en PiP)" icon={Cast}>
+                Capturez l'écran d'une autre app ou d'un onglet contenant l'échiquier : la position est reconnue à 2 Hz,
+                chargée dans l'analyseur, puis Stockfish pleine force relance l'analyse. La PiP affiche le meilleur coup
+                absolu et sa classification, reste ouverte sans échiquier (« Recherche de l'échiquier… ») et reste
+                locale. Sur le web, la PiP est une fenêtre Document Picture-in-Picture ou, à défaut, une fenêtre
+                flottante interne ; sur iPhone, c'est la PiP système alimentée par l'extension ReplayKit.
               </InfoCard>
             </div>
           )}

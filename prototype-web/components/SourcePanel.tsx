@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   Camera,
+  Cast,
   CheckCircle2,
   Crop,
   FileImage,
@@ -24,6 +25,8 @@ import {
 } from "../lib/vision/fenshot";
 import type { RecognitionResult, RgbaImage } from "../lib/vision/types";
 import type { LiveUiState } from "../lib/live/types";
+import type { DirectUiState } from "../lib/direct/types";
+import { isDocumentPiPSupported } from "../lib/direct/pip";
 import { isIOSNative } from "../lib/platform";
 import ChessBoard from "./ChessBoard";
 import { Eyebrow, Modal, Tag } from "./ui";
@@ -41,8 +44,12 @@ interface SourcePanelProps {
   onApplyPosition: (fen: string, label?: string) => void;
   live: LiveUiState;
   liveStream?: MediaStream | null;
+  direct: DirectUiState;
   onStartLive: () => void;
   onStopLive: () => void;
+  onStartDirect: () => void;
+  onStopDirect: () => void;
+  onReopenDirectPiP: () => void;
   onNotify: (message: string, tone?: "success" | "error" | "info") => void;
 }
 
@@ -58,8 +65,12 @@ export default function SourcePanel({
   onApplyPosition,
   live,
   liveStream,
+  direct,
   onStartLive,
   onStopLive,
+  onStartDirect,
+  onStopDirect,
+  onReopenDirectPiP,
   onNotify,
 }: SourcePanelProps) {
   const ios = isIOSNative();
@@ -165,7 +176,57 @@ export default function SourcePanel({
       icon: ios ? Camera : Radio,
       hint: "2 Hz",
     },
+    { id: "direct", label: "Direct", icon: Cast },
   ];
+
+  const directTitle =
+    direct.phase === "error"
+      ? "Direct · erreur"
+      : !direct.active
+      ? "Direct arrêté"
+      : direct.phase === "preparing"
+      ? "Direct · préparation"
+      : direct.phase === "searching"
+      ? "Direct · recherche"
+      : "Direct · échiquier détecté";
+  const directTag =
+    direct.phase === "error"
+      ? "Erreur"
+      : !direct.active
+      ? "PiP"
+      : direct.phase === "preparing"
+      ? "Démarrage"
+      : direct.phase === "searching"
+      ? "Recherche"
+      : `Direct · ${direct.fps.toFixed(1)} img/s`;
+  const directSubtitle =
+    direct.phase === "error"
+      ? "La diffusion directe n'a pas pu démarrer."
+      : !direct.active
+      ? ios
+        ? "Diffusez l'écran d'une autre app ou d'un onglet d'échiquier. Le meilleur coup reste au premier plan en PiP. Rien n'est envoyé."
+        : "Partagez un onglet ou un écran avec un échiquier. Le meilleur coup reste au premier plan en PiP. Rien n'est envoyé."
+      : direct.phase === "preparing"
+      ? ios
+        ? "Touchez l'icône de diffusion, choisissez ChessCoach, puis ouvrez l'échiquier."
+        : "Choisissez l'onglet ou l'écran à partager."
+      : direct.phase === "searching"
+      ? `Recherche de l'échiquier…${direct.frames > 0 ? ` · ${direct.frames} images traitées` : ""}`
+      : `${direct.frames} images traitées · confiance ${(direct.confidence * 100).toFixed(1)} %`;
+  const pipLabel =
+    direct.pip === "pending"
+      ? "Ouverture de la fenêtre PiP…"
+      : direct.pip === "document"
+      ? "Fenêtre PiP du navigateur · reste au premier plan"
+      : direct.pip === "native"
+      ? "PiP système · reste au-dessus des autres apps"
+      : direct.pip === "floating"
+      ? ios
+        ? "Fenêtre flottante interne · PiP système indisponible"
+        : isDocumentPiPSupported()
+        ? "Fenêtre flottante interne · PiP fermée"
+        : "Fenêtre flottante interne · déplaçable et redimensionnable"
+      : "Carte masquée";
 
   return (
     <section className="panel overflow-hidden rounded-xl">
@@ -336,55 +397,13 @@ export default function SourcePanel({
               </div>
             )}
 
-            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-[#26343a] bg-[#0c1417] px-2.5 py-2 text-[9px] text-[#70857a]">
-              <span className="flex items-center gap-1 font-semibold text-[#8fb6a2]">Lecture</span>
-              <div className="flex overflow-hidden rounded-md border border-[#2c3b41]">
-                {[
-                  { id: "auto" as const, label: "Auto" },
-                  { id: "w" as const, label: "Blancs en bas" },
-                  { id: "b" as const, label: "Noirs en bas" },
-                ].map((option) => (
-                  <button
-                    key={option.id}
-                    onClick={() => onSetRecognitionOrientation(option.id)}
-                    className={`px-2 py-1 text-[10px] font-semibold transition ${
-                      recognitionOrientation === option.id
-                        ? "bg-[#1b2d24] text-[#a9e6c6]"
-                        : "text-[#6f8278] hover:text-[#c2d2ca]"
-                    }`}
-                    title={option.id === "auto" ? "Détecte automatiquement le sens de l'échiquier" : undefined}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-              <span className="h-2 w-px bg-[#2b3835]" />
-              <span className="flex items-center gap-1 font-semibold text-[#8fb6a2]">Trait</span>
-              <div className="flex overflow-hidden rounded-md border border-[#2c3b41]">
-                {[
-                  { id: "w" as const, label: "Blancs" },
-                  { id: "b" as const, label: "Noirs" },
-                ].map((option) => (
-                  <button
-                    key={option.id}
-                    onClick={() => onSetRecognitionTurn(option.id)}
-                    className={`px-2 py-1 text-[10px] font-semibold transition ${
-                      recognitionTurn === option.id
-                        ? "bg-[#1b2d24] text-[#a9e6c6]"
-                        : "text-[#6f8278] hover:text-[#c2d2ca]"
-                    }`}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-              <span className="h-2 w-px bg-[#2b3835]" />
-              <span className="font-mono">{Math.round(1000 / (live.fps || 1))} ms</span>
-            </div>
-            <div className="mt-1 px-0.5 text-[9.5px] text-[#7d9187]">
-              Si vous jouez les Noirs, choisissez « Noirs en bas » ou laissez « Auto », puis réglez le trait une fois :
-              il suit ensuite les coups détectés.
-            </div>
+            <RecognitionControls
+              recognitionOrientation={recognitionOrientation}
+              onSetRecognitionOrientation={onSetRecognitionOrientation}
+              recognitionTurn={recognitionTurn}
+              onSetRecognitionTurn={onSetRecognitionTurn}
+              fps={live.fps}
+            />
 
             {live.error && (
               <div className="mt-2 flex items-center gap-2 rounded-md border border-[#5b3432] bg-[#211615] px-2 py-1.5 text-[9.5px] text-[#e1a19d]">
@@ -406,6 +425,119 @@ export default function SourcePanel({
                   )}
                 </div>
                 <div className="mt-1 break-all font-mono text-[9px] leading-relaxed text-[#8fa79a]">{live.fen}</div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === "direct" && (
+          <div role="tabpanel" id="sourcepanel-tabpanel-direct" aria-labelledby="sourcepanel-tab-direct">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg border border-[#2b3a34] bg-[#0c1514]/70 px-2.5 py-2">
+                <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#315244] bg-[#14251d]">
+                  <Cast
+                    size={15}
+                    className={direct.active && direct.phase !== "error" ? "text-[#78e0a8]" : "text-[#6d8a7b]"}
+                    aria-hidden="true"
+                  />
+                  {direct.active && direct.phase !== "error" && (
+                    <span className="pulse-dot absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-[#65e6a4]" />
+                  )}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-semibold text-[#d4e2db]">
+                    {directTitle}
+                    <Tag
+                      tone={direct.phase === "error" ? "red" : direct.active ? "green" : "neutral"}
+                      dot={direct.active && direct.phase !== "error"}
+                      className="!text-[9.5px]"
+                    >
+                      {directTag}
+                    </Tag>
+                  </div>
+                  <div className="mt-0.5 text-[10px] text-[#687d71]">{directSubtitle}</div>
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={onStopDirect}
+                  disabled={!direct.active}
+                  className="btn-ghost flex h-[36px] items-center justify-center gap-1.5 rounded-lg px-3 text-[10.5px] font-semibold disabled:opacity-40"
+                >
+                  Arrêter
+                </button>
+                <button
+                  onClick={onStartDirect}
+                  disabled={direct.active}
+                  className="btn-primary flex h-[36px] items-center justify-center gap-1.5 rounded-lg px-3 text-[11px] font-extrabold disabled:opacity-60"
+                >
+                  {direct.active ? (
+                    <LoaderCircle size={13} className="spin-slow" aria-hidden="true" />
+                  ) : (
+                    <Cast size={13} aria-hidden="true" />
+                  )}
+                  Démarrer
+                </button>
+              </div>
+            </div>
+
+            <RecognitionControls
+              recognitionOrientation={recognitionOrientation}
+              onSetRecognitionOrientation={onSetRecognitionOrientation}
+              recognitionTurn={recognitionTurn}
+              onSetRecognitionTurn={onSetRecognitionTurn}
+              fps={direct.fps}
+            />
+
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-[#26343a] bg-[#0c1417] px-2.5 py-2 text-[9px] text-[#70857a]">
+              <span className="flex items-center gap-1 font-semibold text-[#8fb6a2]">
+                <Cast size={10} aria-hidden="true" /> PiP
+              </span>
+              <span>{pipLabel}</span>
+              {!ios && direct.active && direct.pip === "floating" && isDocumentPiPSupported() && (
+                <button
+                  onClick={onReopenDirectPiP}
+                  className="ml-auto rounded-md border border-[#2d4a3e] bg-[#13221b] px-2 py-1 text-[9.5px] font-semibold text-[#9be3bd] transition hover:border-[#3d6b56]"
+                >
+                  Rouvrir la PiP
+                </button>
+              )}
+            </div>
+            <div className="mt-1 px-0.5 text-[9.5px] leading-relaxed text-[#7d9187]">
+              PiP : meilleur coup absolu Stockfish (pleine force), jamais le coup adapté à l'Elo · classification du
+              meilleur coup · rien n'est envoyé.
+            </div>
+            <div className="mt-0.5 px-0.5 text-[9px] text-[#6f8378]">
+              Permission :{" "}
+              {ios
+                ? "feuille de diffusion ReplayKit au démarrage, puis accès à l'écran des autres apps."
+                : "choix de l'onglet ou de l'écran par le navigateur au démarrage."}{" "}
+              Les images sont analysées localement.
+            </div>
+
+            {direct.error && (
+              <div
+                role="alert"
+                className="mt-2 flex items-start gap-2 rounded-md border border-[#5b3432] bg-[#211615] px-2 py-1.5 text-[9.5px] leading-relaxed text-[#e1a19d]"
+              >
+                <AlertCircle size={12} className="mt-0.5 shrink-0" aria-hidden="true" /> {direct.error}
+              </div>
+            )}
+
+            {direct.fen && direct.phase === "live" && (
+              <div className="mt-2 rounded-lg border border-[#26343a] bg-[#0b1316] px-2.5 py-2">
+                <div className="flex flex-wrap items-center gap-2 text-[10px] text-[#7d9187]">
+                  <span className="font-semibold text-[#7d9187]">Dernière position reconnue</span>
+                  <span className="font-mono text-[#a5bdae]">confiance {(direct.confidence * 100).toFixed(1)} %</span>
+                  <span className="rounded border border-[#2c3b41] px-1.5 py-0.5 text-[9.5px] text-[#9cc7b3]">
+                    {direct.orientation === "b" ? "Noirs en bas" : "Blancs en bas"} · trait aux{" "}
+                    {direct.fen.split(" ")[1] === "b" ? "Noirs" : "Blancs"}
+                  </span>
+                  {direct.lowConfidence.length > 0 && (
+                    <span className="text-[#e7b775]">{direct.lowConfidence.length} case(s) à vérifier</span>
+                  )}
+                </div>
+                <div className="mt-1 break-all font-mono text-[9px] leading-relaxed text-[#8fa79a]">{direct.fen}</div>
               </div>
             )}
           </div>
@@ -437,6 +569,74 @@ export default function SourcePanel({
         }}
       />
     </section>
+  );
+}
+
+function RecognitionControls({
+  recognitionOrientation,
+  onSetRecognitionOrientation,
+  recognitionTurn,
+  onSetRecognitionTurn,
+  fps,
+}: {
+  recognitionOrientation: OrientationMode;
+  onSetRecognitionOrientation: (mode: OrientationMode) => void;
+  recognitionTurn: Color;
+  onSetRecognitionTurn: (turn: Color) => void;
+  fps: number;
+}) {
+  return (
+    <>
+      <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-[#26343a] bg-[#0c1417] px-2.5 py-2 text-[9px] text-[#70857a]">
+        <span className="flex items-center gap-1 font-semibold text-[#8fb6a2]">Lecture</span>
+        <div className="flex overflow-hidden rounded-md border border-[#2c3b41]">
+          {[
+            { id: "auto" as const, label: "Auto" },
+            { id: "w" as const, label: "Blancs en bas" },
+            { id: "b" as const, label: "Noirs en bas" },
+          ].map((option) => (
+            <button
+              key={option.id}
+              onClick={() => onSetRecognitionOrientation(option.id)}
+              className={`px-2 py-1 text-[10px] font-semibold transition ${
+                recognitionOrientation === option.id
+                  ? "bg-[#1b2d24] text-[#a9e6c6]"
+                  : "text-[#6f8278] hover:text-[#c2d2ca]"
+              }`}
+              title={option.id === "auto" ? "Détecte automatiquement le sens de l'échiquier" : undefined}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        <span className="h-2 w-px bg-[#2b3835]" />
+        <span className="flex items-center gap-1 font-semibold text-[#8fb6a2]">Trait</span>
+        <div className="flex overflow-hidden rounded-md border border-[#2c3b41]">
+          {[
+            { id: "w" as const, label: "Blancs" },
+            { id: "b" as const, label: "Noirs" },
+          ].map((option) => (
+            <button
+              key={option.id}
+              onClick={() => onSetRecognitionTurn(option.id)}
+              className={`px-2 py-1 text-[10px] font-semibold transition ${
+                recognitionTurn === option.id
+                  ? "bg-[#1b2d24] text-[#a9e6c6]"
+                  : "text-[#6f8278] hover:text-[#c2d2ca]"
+              }`}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        <span className="h-2 w-px bg-[#2b3835]" />
+        <span className="font-mono">{Math.round(1000 / (fps || 1))} ms</span>
+      </div>
+      <div className="mt-1 px-0.5 text-[9.5px] text-[#7d9187]">
+        Si vous jouez les Noirs, choisissez « Noirs en bas » ou laissez « Auto », puis réglez le trait une fois :
+        il suit ensuite les coups détectés.
+      </div>
+    </>
   );
 }
 

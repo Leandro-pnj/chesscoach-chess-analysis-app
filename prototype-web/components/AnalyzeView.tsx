@@ -6,6 +6,7 @@ import type { AppSettings } from "../lib/settings";
 import type { GameInfo } from "../lib/game";
 import type { OrientationMode, SourceTab } from "../types";
 import type { LiveUiState } from "../lib/live/types";
+import type { DirectUiState } from "../lib/direct/types";
 import AnalysisPanel from "./AnalysisPanel";
 import BoardArea from "./BoardArea";
 import SourcePanel from "./SourcePanel";
@@ -39,6 +40,7 @@ interface AnalyzeViewProps {
   live: LiveUiState;
   /** Camera stream on iOS (screen capture is unavailable in WKWebView). */
   liveStream?: MediaStream | null;
+  direct: DirectUiState;
   onSquareClick: (square: string) => void;
   onPieceDrop: (from: string, to: string) => void;
   onNavigateHistory: (index: number) => void;
@@ -53,6 +55,9 @@ interface AnalyzeViewProps {
   onEditFen: () => void;
   onStartLive: () => void;
   onStopLive: () => void;
+  onStartDirect: () => void;
+  onStopDirect: () => void;
+  onReopenDirectPiP: () => void;
   onAnalyze: () => void;
   onStop: () => void;
   onUserEloChange: (elo: number) => void;
@@ -87,6 +92,7 @@ export default function AnalyzeView({
   gameInfo,
   live,
   liveStream,
+  direct,
   onSquareClick,
   onPieceDrop,
   onNavigateHistory,
@@ -100,6 +106,9 @@ export default function AnalyzeView({
   onEditFen,
   onStartLive,
   onStopLive,
+  onStartDirect,
+  onStopDirect,
+  onReopenDirectPiP,
   onAnalyze,
   onStop,
   onUserEloChange,
@@ -174,8 +183,12 @@ export default function AnalyzeView({
             onApplyPosition={onApplyPosition}
             live={live}
             liveStream={liveStream}
+            direct={direct}
             onStartLive={onStartLive}
             onStopLive={onStopLive}
+            onStartDirect={onStartDirect}
+            onStopDirect={onStopDirect}
+            onReopenDirectPiP={onReopenDirectPiP}
             onNotify={onNotify}
           />
           <BoardArea

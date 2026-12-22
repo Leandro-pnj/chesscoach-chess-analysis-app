@@ -37,6 +37,16 @@ final class WebBridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, W
             case "share":
                 let items = (body["items"] as? [Any])?.compactMap { $0 as? [String: Any] } ?? []
                 presentShareSheet(for: items)
+            case "direct-start":
+                model?.startDirect()
+            case "direct-stop":
+                model?.stopDirect()
+            case "direct-card":
+                if let png = body["png"] as? String {
+                    let width = (body["width"] as? NSNumber)?.intValue ?? 960
+                    let height = (body["height"] as? NSNumber)?.intValue ?? 540
+                    model?.updateDirectCard(pngBase64: png, width: width, height: height)
+                }
             default:
                 break
             }

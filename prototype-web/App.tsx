@@ -43,6 +43,16 @@ import {
 } from "./lib/game";
 import { LiveCapture, type LiveFrame } from "./lib/live/capture";
 import { EMPTY_LIVE, type LiveUiState } from "./lib/live/types";
+import { DirectCapture, type DirectFrame } from "./lib/direct/capture";
+import { buildDirectCard } from "./lib/direct/card";
+import { EMPTY_DIRECT, type DirectUiState } from "./lib/direct/types";
+import {
+  closeDocumentPiPWindow,
+  isDocumentPiPSupported,
+  requestDocumentPiPWindow,
+  type DocumentPiPWindow,
+} from "./lib/direct/pip";
+import DirectPiP from "./components/DirectPiP";
 import { ChessComClient } from "./lib/chesscom/api";
 import {
   identityFromProfile,
@@ -50,7 +60,12 @@ import {
   saveChessComIdentity,
   type ChessComIdentity,
 } from "./lib/chesscom/identity";
-import { isIOSNative, postToNative } from "./lib/platform";
+import {
+  hasNativeBridge,
+  isIOSNative,
+  postToNative,
+  type NativeDirectState,
+} from "./lib/platform";
 
 const INITIAL_HISTORY = createHistory();
 const INITIAL_INDEX = INITIAL_HISTORY.length - 1;
@@ -104,6 +119,7 @@ export default function App() {
   const [classifications, setClassifications] = useState<Record<string, Classification>>({});
   const [games, setGames] = useState<ImportedGame[]>(() => loadGames());
   const [live, setLive] = useState<LiveUiState>(EMPTY_LIVE);
+  const [direct, setDirect] = useState<DirectUiState>(EMPTY_DIRECT);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [moveFeedback, setMoveFeedback] = useState<PlayedMoveFeedback | null>(null);
   const [pendingMoveFeedback, setPendingMoveFeedback] = useState<{
@@ -115,6 +131,7 @@ export default function App() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [trainingRevision, setTrainingRevision] = useState(0);
   const [liveStream, setLiveStream] = useState<MediaStream | null>(null);
+  const [directPipWindow, setDirectPipWindow] = useState<DocumentPiPWindow | null>(null);
 
   /** The validated UI runs unchanged inside the native iOS shell. */
   const iosEmbed = useMemo(() => isIOSNative(), []);
@@ -140,6 +157,11 @@ export default function App() {
   const liveRef = useRef<LiveCapture | null>(null);
   const liveHandlerRef = useRef<(frame: LiveFrame) => void>(() => undefined);
   const liveForceRef = useRef(false);
+  const directRef = useRef<DirectCapture | null>(null);
+  const directHandlerRef = useRef<(frame: DirectFrame) => void>(() => undefined);
+  const directGenerationRef = useRef(0);
+  const directPipRequestRef = useRef(0);
+  const directPipWindowRef = useRef<DocumentPiPWindow | null>(null);
 
   const notify = useCallback((message: string, tone: "success" | "error" | "info" = "success") => {
     setToast({ message, tone });
@@ -153,6 +175,10 @@ export default function App() {
       if (toastTimer.current) window.clearTimeout(toastTimer.current);
       if (moveFeedbackTimer.current) window.clearTimeout(moveFeedbackTimer.current);
       liveRef.current?.stop();
+      directRef.current?.stop();
+      const pipWindow = directPipWindowRef.current;
+      directPipWindowRef.current = null;
+      if (pipWindow) closeDocumentPiPWindow(pipWindow);
     };
   }, []);
 
@@ -590,7 +616,7 @@ export default function App() {
     setView("analyse");
   };
 
-  const applyLiveFen = (fen: string) => {
+  const applyLiveFen = (fen: string, label = "Live écran") => {
     const state = { history: historyRef.current, index: historyIndexRef.current };
     const current = state.history[state.index]?.fen ?? START_FEN;
     // Recognition cannot reliably infer the turn. If the placement is
@@ -600,14 +626,14 @@ export default function App() {
     const move = moveBetween(current, fen);
     if (move && state.index === state.history.length - 1) {
       liveForceRef.current = true;
-      appendMove(move, "Live écran");
+      appendMove(move, label);
       return;
     }
     liveForceRef.current = true;
-    setHistory([{ san: "Live écran", fen }]);
+    setHistory([{ san: label, fen }]);
     setHistoryIndex(0);
     setSelectedSquare(null);
-    setSourceLabel("Live écran");
+    setSourceLabel(label);
     setGameInfo({ ...EMPTY_GAME, imported: false });
   };
 
@@ -637,11 +663,15 @@ export default function App() {
     // frame uses the home-rank heuristic, then its corrected FEN becomes the
     // new reference.
     liveRef.current?.setReferenceFen("");
+    directRef.current?.setReferenceFen("");
   };
 
   const handleSetRecognitionTurn = (turn: Color) => {
     const liveActive = Boolean(liveRef.current?.active);
-    if (liveActive) {
+    const directActive = Boolean(directRef.current?.isActive);
+    const active = liveActive || directActive;
+    const label = directActive && !liveActive ? "Direct" : "Live écran";
+    if (active) {
       const current = historyRef.current[historyIndexRef.current];
       if (current && current.fen.split(" ")[1] !== turn) {
         const parts = current.fen.split(" ");
@@ -663,16 +693,123 @@ export default function App() {
         setHistory(nextHistory);
         setHistoryIndex(nextHistory.length - 1);
         liveForceRef.current = true;
-        setSourceLabel("Live écran");
+        setSourceLabel(label);
       }
     }
     setRecognitionTurn(turn);
     liveRef.current?.setTurn(turn);
-    if (liveActive) notify(`Trait aux ${turn === "w" ? "Blancs" : "Noirs"} appliqué`, "info");
+    directRef.current?.setTurn(turn);
+    if (active) notify(`Trait aux ${turn === "w" ? "Blancs" : "Noirs"} appliqué`, "info");
   };
+
+  const handleDirectFrame = (frame: DirectFrame) => {
+    const { result } = frame;
+    setDirect((current) => {
+      if (!current.active) return current;
+      return {
+        ...current,
+        confidence: result.confidence,
+        lowConfidence: result.lowConfidence,
+        error: result.ok ? null : current.error,
+        phase: result.ok ? "live" : "searching",
+        fen: result.ok ? result.fen ?? null : null,
+        boardFen: result.ok ? result.boardFen ?? null : null,
+        orientation: result.orientation,
+      };
+    });
+    if (!result.ok || !result.fen) return;
+    // applyLiveFen ignores frames whose placement did not change, so calling
+    // it on every recognized frame also covers a result without `boardFen`.
+    applyLiveFen(result.fen, "Direct");
+  };
+  directHandlerRef.current = handleDirectFrame;
+
+  const handleDirectPipClosed = useCallback(() => {
+    directPipWindowRef.current = null;
+    setDirectPipWindow(null);
+    setDirect((current) => (current.active ? { ...current, pip: "floating" } : current));
+  }, []);
+
+  const releaseDirectPipWindow = useCallback(() => {
+    directPipRequestRef.current += 1;
+    const win = directPipWindowRef.current;
+    directPipWindowRef.current = null;
+    setDirectPipWindow(null);
+    if (win) closeDocumentPiPWindow(win);
+  }, []);
+
+  const handleDirectNativeState = useCallback((state: NativeDirectState) => {
+    setDirect((current) => {
+      if (!current.active) return current;
+      if (state.pip === "active") {
+        return current.pip === "native" ? current : { ...current, pip: "native" };
+      }
+      if (state.pip === "unavailable" || state.pip === "inactive") {
+        return current.pip === "floating" ? current : { ...current, pip: "floating" };
+      }
+      return current;
+    });
+  }, []);
+
+  const handleDirectEnded = useCallback(
+    (reason: "stopped" | "failed", error?: string) => {
+      directGenerationRef.current += 1;
+      directRef.current = null;
+      releaseDirectPipWindow();
+      if (reason === "failed") {
+        const message = error ?? "La diffusion directe s'est arrêtée.";
+        setDirect({ ...EMPTY_DIRECT, phase: "error", error: message });
+        notify(message, "error");
+      } else {
+        setDirect(EMPTY_DIRECT);
+        notify("Diffusion directe arrêtée", "info");
+      }
+    },
+    [notify, releaseDirectPipWindow]
+  );
+
+  const stopDirect = useCallback(() => {
+    directGenerationRef.current += 1;
+    const capture = directRef.current;
+    directRef.current = null;
+    capture?.stop();
+    releaseDirectPipWindow();
+    setDirect(EMPTY_DIRECT);
+    notify("Direct arrêté", "info");
+  }, [notify, releaseDirectPipWindow]);
+
+  const reopenDirectPiP = useCallback(() => {
+    if (!directRef.current?.isActive) return;
+    if (!isDocumentPiPSupported()) {
+      setDirect((current) => (current.active ? { ...current, pip: "floating" } : current));
+      return;
+    }
+    directPipRequestRef.current += 1;
+    const generation = directPipRequestRef.current;
+    const promise = requestDocumentPiPWindow();
+    if (!promise) {
+      setDirect((current) => (current.active ? { ...current, pip: "floating" } : current));
+      return;
+    }
+    void promise
+      .then((win) => {
+        if (generation !== directPipRequestRef.current || !directRef.current?.isActive) {
+          closeDocumentPiPWindow(win);
+          return;
+        }
+        directPipWindowRef.current = win;
+        setDirectPipWindow(win);
+        setDirect((current) => (current.active ? { ...current, pip: "document" } : current));
+      })
+      .catch(() => {
+        if (generation !== directPipRequestRef.current) return;
+        setDirect((current) => (current.active ? { ...current, pip: "floating" } : current));
+      });
+  }, []);
 
   const startLive = async () => {
     if (liveRef.current?.active) return;
+    if (directRef.current?.isActive) stopDirect();
     setLive({ ...EMPTY_LIVE, active: true });
     const capture = new LiveCapture({
       orientation: recognitionOrientation === "auto" ? orientation : recognitionOrientation,
@@ -716,29 +853,149 @@ export default function App() {
     notify("Capture arrêtée", "info");
   };
 
-  // Keep the running capture in sync with the recognition controls. The
+  const startDirect = async () => {
+    if (directRef.current?.isActive) return;
+    if (liveRef.current?.active) stopLive();
+    const generation = ++directGenerationRef.current;
+    const nativeDirect = isIOSNative() && hasNativeBridge();
+    setDirect({
+      ...EMPTY_DIRECT,
+      active: true,
+      phase: "preparing",
+      pip: nativeDirect ? "native" : isDocumentPiPSupported() ? "pending" : "floating",
+    });
+    const capture = new DirectCapture({
+      orientation: recognitionOrientation === "auto" ? orientation : recognitionOrientation,
+      autoOrientation: recognitionOrientation === "auto",
+      turn: recognitionTurn,
+      referenceFen: currentFen,
+      intervalMs: 500,
+      onFrame: (frame) => {
+        if (generation === directGenerationRef.current) directHandlerRef.current(frame);
+      },
+      onError: (message) => {
+        if (generation !== directGenerationRef.current) return;
+        setDirect((current) => (current.active ? { ...current, error: message } : current));
+        notify(message, "error");
+      },
+      onState: (state) => {
+        if (generation !== directGenerationRef.current || !state.active) return;
+        setDirect((current) =>
+          current.active
+            ? { ...current, phase: state.phase, fps: state.fps, frames: state.frames }
+            : current
+        );
+      },
+      onEnded: (reason, error) => {
+        if (generation !== directGenerationRef.current) return;
+        handleDirectEnded(reason, error);
+      },
+      onNativeState: (state) => {
+        if (generation !== directGenerationRef.current) return;
+        handleDirectNativeState(state);
+      },
+    });
+    directRef.current = capture;
+    let startPromise: Promise<void>;
+    try {
+      // On the web this calls getDisplayMedia synchronously, before the
+      // Document PiP request below, so both share the click's user activation.
+      startPromise = capture.start();
+    } catch (error) {
+      startPromise = Promise.reject(error);
+    }
+    if (!nativeDirect && isDocumentPiPSupported()) {
+      directPipRequestRef.current += 1;
+      const pipGeneration = directPipRequestRef.current;
+      const pipPromise = requestDocumentPiPWindow();
+      if (pipPromise) {
+        void pipPromise
+          .then((win) => {
+            if (
+              generation !== directGenerationRef.current ||
+              pipGeneration !== directPipRequestRef.current
+            ) {
+              closeDocumentPiPWindow(win);
+              return;
+            }
+            directPipWindowRef.current = win;
+            setDirectPipWindow(win);
+            setDirect((current) => (current.active ? { ...current, pip: "document" } : current));
+          })
+          .catch(() => {
+            if (
+              generation !== directGenerationRef.current ||
+              pipGeneration !== directPipRequestRef.current
+            ) {
+              return;
+            }
+            setDirect((current) => (current.active ? { ...current, pip: "floating" } : current));
+          });
+      } else {
+        setDirect((current) => (current.active ? { ...current, pip: "floating" } : current));
+      }
+    }
+    try {
+      await startPromise;
+    } catch (error) {
+      if (generation !== directGenerationRef.current) return;
+      directGenerationRef.current += 1;
+      directRef.current = null;
+      releaseDirectPipWindow();
+      const message = error instanceof Error ? error.message : "Capture d'écran impossible.";
+      setDirect({ ...EMPTY_DIRECT, phase: "error", error: message });
+      notify(message, "error");
+      return;
+    }
+    if (generation !== directGenerationRef.current) return;
+    notify(
+      nativeDirect
+        ? "Direct prêt · choisissez ChessCoach dans la feuille de diffusion"
+        : "Capture directe démarrée · reconnaissance à 2 Hz",
+      "info"
+    );
+  };
+
+  // Keep every running capture in sync with the recognition controls. The
   // orientation used to flip only the preview, while LiveCapture kept its
   // initial White-bottom mapping and recognized every Black-bottom board
   // upside down.
   useEffect(() => {
-    const capture = liveRef.current;
-    if (!capture) return;
-    if (recognitionOrientation === "auto") {
-      capture.setAutoOrientation(true);
-    } else {
-      capture.setAutoOrientation(false);
-      capture.setOrientation(recognitionOrientation);
-    }
+    const apply = (capture: LiveCapture | DirectCapture | null) => {
+      if (!capture) return;
+      if (recognitionOrientation === "auto") {
+        capture.setAutoOrientation(true);
+      } else {
+        capture.setAutoOrientation(false);
+        capture.setOrientation(recognitionOrientation);
+      }
+    };
+    apply(liveRef.current);
+    apply(directRef.current);
   }, [recognitionOrientation]);
 
   useEffect(() => {
     liveRef.current?.setReferenceFen(currentFen);
+    directRef.current?.setReferenceFen(currentFen);
   }, [currentFen]);
 
   useEffect(() => {
     liveRef.current?.setTurn(currentTurn);
+    directRef.current?.setTurn(currentTurn);
     setRecognitionTurn(currentTurn);
   }, [currentTurn]);
+
+  // Stop path safety net: when Direct becomes inactive, its browser PiP
+  // window must not linger. (The normal stop/ended handlers already close it.)
+  useEffect(() => {
+    if (direct.active) return;
+    const win = directPipWindowRef.current;
+    if (!win) return;
+    directPipRequestRef.current += 1;
+    directPipWindowRef.current = null;
+    setDirectPipWindow(null);
+    closeDocumentPiPWindow(win);
+  }, [direct.active]);
 
   const applySettings = (next: AppSettings) => {
     clearMoveFeedback();
@@ -796,6 +1053,18 @@ export default function App() {
         ? { ...analysis, playedClassification: playedClassification ?? analysis.playedClassification }
         : null,
     [analysis, currentFen, playedClassification]
+  );
+
+  const directCard = useMemo(
+    () =>
+      buildDirectCard({
+        active: direct.active,
+        phase: direct.phase,
+        fen: direct.fen,
+        analysis: analysisView,
+        error: direct.error,
+      }),
+    [direct.active, direct.phase, direct.fen, direct.error, analysisView]
   );
 
   useEffect(() => {
@@ -869,6 +1138,7 @@ export default function App() {
           gameInfo={gameInfo}
           live={live}
           liveStream={liveStream}
+          direct={direct}
           onSquareClick={handleSquareClick}
           onPieceDrop={playMove}
           onNavigateHistory={navigateHistory}
@@ -882,6 +1152,9 @@ export default function App() {
           onApplyPosition={applyPosition}
           onStartLive={() => void startLive()}
           onStopLive={stopLive}
+          onStartDirect={() => void startDirect()}
+          onStopDirect={stopDirect}
+          onReopenDirectPiP={reopenDirectPiP}
           onAnalyze={() => void runAnalysis(currentFen, { force: true })}
           onStop={stopAnalysis}
           onUserEloChange={updateUserElo}
@@ -987,6 +1260,14 @@ export default function App() {
         onClose={() => setFenEditorOpen(false)}
         onApplyPosition={applyPosition}
         onNotify={notify}
+      />
+
+      <DirectPiP
+        active={direct.active}
+        mode={direct.pip}
+        card={directCard}
+        pipWindow={directPipWindow}
+        onDocumentClosed={handleDirectPipClosed}
       />
 
       {toast && (

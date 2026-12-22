@@ -34,10 +34,17 @@ struct RootView: View {
                 }
                 .zIndex(3)
             }
+
+            if model.showBroadcastPicker {
+                DirectBroadcastPickerOverlay(model: model)
+                    .zIndex(4)
+                    .transition(.opacity)
+            }
         }
         .background(AppTheme.background)
         .preferredColorScheme(.dark)
         .animation(.easeOut(duration: 0.35), value: model.isReady)
+        .animation(.easeOut(duration: 0.2), value: model.showBroadcastPicker)
         .task { await model.boot() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {

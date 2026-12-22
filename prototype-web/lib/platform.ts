@@ -80,6 +80,79 @@ export async function shareImage(blob: Blob, filename: string): Promise<boolean>
   return true;
 }
 
+export type NativeBroadcastState = "waiting" | "started" | "stopped" | "failed";
+export type NativePipState = "inactive" | "active" | "unavailable";
+
+export interface NativeDirectState {
+  broadcast?: NativeBroadcastState;
+  pip?: NativePipState;
+  message?: string;
+}
+
+/**
+ * Ask the iOS shell to present the ReplayKit broadcast picker, start polling
+ * the shared App Group frames and open the system PiP. The web app has already
+ * rendered its first "Recherche de l'échiquier…" card when this is sent.
+ */
+export function sendDirectStart(): void {
+  postToNative({ type: "direct-start" });
+}
+
+export function sendDirectStop(): void {
+  postToNative({ type: "direct-stop" });
+}
+
+/** Send the mini-card (rendered from a canvas) to the system PiP on iPhone. */
+export function sendDirectCard(pngBase64: string, width: number, height: number): void {
+  postToNative({ type: "direct-card", png: pngBase64, width, height });
+}
+
+/** Frames forwarded by the native broadcast reader (JPEG, base64, local only). */
+export function onDirectFrame(handler: (base64: string) => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  const listener = (event: Event) => {
+    const detail = (event as CustomEvent<unknown>).detail;
+    if (typeof detail === "string" && detail.length > 0) handler(detail);
+  };
+  window.addEventListener("chesscoach:direct-frame", listener);
+  return () => window.removeEventListener("chesscoach:direct-frame", listener);
+}
+
+const BROADCAST_STATES: NativeBroadcastState[] = ["waiting", "started", "stopped", "failed"];
+const PIP_STATES: NativePipState[] = ["inactive", "active", "unavailable"];
+
+/** Broadcast / PiP lifecycle reported by the iOS shell. */
+export function onDirectNativeState(handler: (state: NativeDirectState) => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  const listener = (event: Event) => {
+    const detail = (event as CustomEvent<unknown>).detail;
+    let raw: unknown = detail;
+    if (typeof raw === "string") {
+      try {
+        raw = JSON.parse(raw);
+      } catch {
+        return;
+      }
+    }
+    if (!raw || typeof raw !== "object") return;
+    const value = raw as Record<string, unknown>;
+    const state: NativeDirectState = {};
+    if (
+      typeof value.broadcast === "string" &&
+      (BROADCAST_STATES as string[]).includes(value.broadcast)
+    ) {
+      state.broadcast = value.broadcast as NativeBroadcastState;
+    }
+    if (typeof value.pip === "string" && (PIP_STATES as string[]).includes(value.pip)) {
+      state.pip = value.pip as NativePipState;
+    }
+    if (typeof value.message === "string" && value.message) state.message = value.message;
+    if (state.broadcast || state.pip || state.message) handler(state);
+  };
+  window.addEventListener("chesscoach:direct-state", listener);
+  return () => window.removeEventListener("chesscoach:direct-state", listener);
+}
+
 function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
