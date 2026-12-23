@@ -35,12 +35,13 @@ import {
 import { loadGames, saveGames, type ImportedGame } from "./lib/data";
 import { loadSettings, saveSettings, type AppSettings } from "./lib/settings";
 import { scrollMainToTop } from "./lib/scroll";
+import { samePlacement, TRAINING_KEY, type GameInfo } from "./lib/game";
 import {
-  moveBetween,
-  samePlacement,
-  TRAINING_KEY,
-  type GameInfo,
-} from "./lib/game";
+  INITIAL_STABILIZER,
+  observePosition,
+  type PositionDecision,
+  type StabilizerState,
+} from "./lib/vision/stabilizer";
 import { LiveCapture, type LiveFrame } from "./lib/live/capture";
 import { EMPTY_LIVE, type LiveUiState } from "./lib/live/types";
 import { DirectCapture, type DirectFrame } from "./lib/direct/capture";
@@ -81,6 +82,14 @@ const EMPTY_GAME: GameInfo = {
   black: "Noirs",
   imported: false,
 };
+
+/** Session replaced by a recognition reset, kept for a transient rollback. */
+interface SessionSnapshot {
+  history: HistoryEntry[];
+  index: number;
+  gameInfo: GameInfo;
+  sourceLabel: string;
+}
 
 function classificationKey(parentFen: string, uci: string, userElo: number): string {
   return `${positionKey(parentFen)}|${uci}|${userElo}`;
@@ -163,6 +172,16 @@ export default function App() {
   const directGenerationRef = useRef(0);
   const directPipRequestRef = useRef(0);
   const directPipWindowRef = useRef<DocumentPiPWindow | null>(null);
+  const sourceLabelRef = useRef(sourceLabel);
+  sourceLabelRef.current = sourceLabel;
+  const gameInfoRef = useRef(gameInfo);
+  gameInfoRef.current = gameInfo;
+  const liveStabilizerRef = useRef<StabilizerState>(INITIAL_STABILIZER);
+  const directStabilizerRef = useRef<StabilizerState>(INITIAL_STABILIZER);
+  const liveSeenBoardRef = useRef(false);
+  const directSeenBoardRef = useRef(false);
+  const livePreviousRef = useRef<SessionSnapshot | null>(null);
+  const directPreviousRef = useRef<SessionSnapshot | null>(null);
 
   const notify = useCallback((message: string, tone: "success" | "error" | "info" = "success") => {
     setToast({ message, tone });
@@ -617,40 +636,169 @@ export default function App() {
     setView("analyse");
   };
 
-  const applyLiveFen = (fen: string, label = "Live écran") => {
-    const state = { history: historyRef.current, index: historyIndexRef.current };
-    const current = state.history[state.index]?.fen ?? START_FEN;
-    // Recognition cannot reliably infer the turn. If the placement is
-    // unchanged, keep the analyser's position (and its turn) instead of
-    // resetting a Black-to-move frame back to White.
-    if (samePlacement(current, fen)) return;
-    const move = moveBetween(current, fen);
-    if (move && state.index === state.history.length - 1) {
+  const applyStableDecision = (
+    decision: PositionDecision,
+    label: "Live écran" | "Direct",
+    previousRef: { current: SessionSnapshot | null }
+  ): { fen: string; placement: string } | null => {
+    const base = historyRef.current;
+    const index = historyIndexRef.current;
+
+    if (decision.kind === "move") {
       liveForceRef.current = true;
-      appendMove(move, label);
-      return;
+      if (index === base.length - 1) {
+        appendMove(decision.move, label);
+      } else {
+        clearMoveFeedback();
+        setHistory([{ san: label, fen: decision.fen }]);
+        setHistoryIndex(0);
+        setSelectedSquare(null);
+        setSourceLabel(label);
+        setGameInfo({ ...EMPTY_GAME, imported: false });
+      }
+      return { fen: decision.fen, placement: decision.placement };
     }
-    liveForceRef.current = true;
-    setHistory([{ san: label, fen }]);
-    setHistoryIndex(0);
-    setSelectedSquare(null);
-    setSourceLabel(label);
-    setGameInfo({ ...EMPTY_GAME, imported: false });
+
+    if (decision.kind === "rollback") {
+      const snapshot = decision.source === "previous" ? previousRef.current : null;
+      const sourceHistory = decision.source === "previous" ? snapshot?.history : base;
+      if (!sourceHistory) return null;
+      if (decision.index < 0 || decision.index >= sourceHistory.length) return null;
+      const entry = sourceHistory[decision.index];
+      if (!entry) return null;
+      liveForceRef.current = true;
+      clearMoveFeedback();
+      // Drop the transient positions after the restored one (a fake drag move
+      // or a misread reset) instead of wiping the whole session.
+      const nextHistory = sourceHistory.slice(0, decision.index + 1);
+      setHistory(nextHistory);
+      setHistoryIndex(nextHistory.length - 1);
+      setSelectedSquare(null);
+      if (snapshot) {
+        setSourceLabel(snapshot.sourceLabel);
+        setGameInfo(snapshot.gameInfo);
+        previousRef.current = null;
+      }
+      return { fen: entry.fen, placement: decision.placement };
+    }
+
+    if (decision.kind === "resume") {
+      const snapshot = previousRef.current;
+      if (!snapshot) return null;
+      const restored = snapshot.history.slice(0, decision.index + 1);
+      if (!restored.length) return null;
+      liveForceRef.current = true;
+      clearMoveFeedback();
+      // Continue the real session that the misread reset replaced, with the
+      // move that was actually played on the board.
+      const nextHistory: HistoryEntry[] = [
+        ...restored,
+        {
+          san: decision.move.san,
+          fen: decision.move.fen,
+          from: decision.move.from,
+          to: decision.move.to,
+          uci: decision.move.uci,
+          captured: decision.move.captured,
+          color: decision.move.color,
+        },
+      ];
+      setHistory(nextHistory);
+      setHistoryIndex(nextHistory.length - 1);
+      setSelectedSquare(null);
+      setSourceLabel(label);
+      setGameInfo(snapshot.gameInfo);
+      previousRef.current = null;
+      return { fen: decision.move.fen, placement: decision.placement };
+    }
+
+    if (decision.kind === "reset") {
+      // Keep the replaced session: when an arrow or selection disappears and
+      // the real position comes back, the move history can be restored.
+      previousRef.current = {
+        history: base,
+        index,
+        gameInfo: gameInfoRef.current,
+        sourceLabel: sourceLabelRef.current,
+      };
+      liveForceRef.current = true;
+      clearMoveFeedback();
+      setHistory([{ san: label, fen: decision.fen }]);
+      setHistoryIndex(0);
+      setSelectedSquare(null);
+      setSourceLabel(label);
+      setGameInfo({ ...EMPTY_GAME, imported: false });
+      return { fen: decision.fen, placement: decision.placement };
+    }
+
+    return null;
   };
 
   const handleLiveFrame = (frame: LiveFrame) => {
+    const historyNow = historyRef.current;
+    const indexNow = historyIndexRef.current;
+    const currentFen = historyNow[indexNow]?.fen ?? START_FEN;
+    const snapshot = livePreviousRef.current;
+    const { state: nextState, decision } = observePosition(liveStabilizerRef.current, {
+      currentFen,
+      history: historyNow,
+      historyIndex: indexNow,
+      previous: snapshot ? { history: snapshot.history, index: snapshot.index } : null,
+      observation: {
+        ok: frame.result.ok,
+        fen: frame.result.fen ?? null,
+        lowConfidence: frame.result.lowConfidence,
+      },
+    });
+    liveStabilizerRef.current = nextState;
+
+    if (decision.kind === "unavailable") {
+      const hidden = decision.searching || !liveSeenBoardRef.current;
+      setLive((current) => ({
+        ...current,
+        frames: current.frames + 1,
+        confidence: frame.result.confidence,
+        lowConfidence: frame.result.lowConfidence,
+        error: frame.result.error ?? "Échiquier non reconnu",
+        fen: hidden ? null : currentFen,
+        boardFen: hidden ? null : currentFen.split(" ")[0],
+      }));
+      return;
+    }
+
+    liveSeenBoardRef.current = true;
+    let displayFen = decision.fen;
+    let displayPlacement = decision.placement;
+    if (
+      decision.kind === "move" ||
+      decision.kind === "rollback" ||
+      decision.kind === "resume" ||
+      decision.kind === "reset"
+    ) {
+      const applied = applyStableDecision(decision, "Live écran", livePreviousRef);
+      if (applied) {
+        displayFen = applied.fen;
+        displayPlacement = applied.placement;
+      } else {
+        displayFen = currentFen;
+        displayPlacement = currentFen.split(" ")[0];
+      }
+    }
+    if (decision.kind !== "pending") {
+      // Restore the orientation reference after the first accepted frame,
+      // including when a manual orientation change invalidated it.
+      liveRef.current?.setReferenceFen(displayFen);
+    }
     setLive((current) => ({
       ...current,
       frames: current.frames + 1,
       confidence: frame.result.confidence,
       lowConfidence: frame.result.lowConfidence,
-      error: frame.result.ok ? null : frame.result.error ?? "Échiquier non reconnu",
-      fen: frame.result.fen ?? null,
-      boardFen: frame.result.boardFen ?? null,
-      orientation: frame.result.orientation,
+      error: null,
+      fen: displayFen,
+      boardFen: displayPlacement,
+      orientation: decision.kind === "pending" ? current.orientation : frame.result.orientation,
     }));
-    if (!frame.changed || !frame.result.ok || !frame.result.fen) return;
-    applyLiveFen(frame.result.fen);
   };
   liveHandlerRef.current = handleLiveFrame;
 
@@ -662,9 +810,11 @@ export default function App() {
     // The current position may have been produced by the previous (possibly
     // wrong) mapping. Do not let it vote on the next auto-detection: the next
     // frame uses the home-rank heuristic, then its corrected FEN becomes the
-    // new reference.
+    // new reference (restored by the frame handlers once accepted).
     liveRef.current?.setReferenceFen("");
     directRef.current?.setReferenceFen("");
+    liveStabilizerRef.current = INITIAL_STABILIZER;
+    directStabilizerRef.current = INITIAL_STABILIZER;
   };
 
   const handleSetRecognitionTurn = (turn: Color) => {
@@ -705,23 +855,76 @@ export default function App() {
 
   const handleDirectFrame = (frame: DirectFrame) => {
     const { result } = frame;
+    const historyNow = historyRef.current;
+    const indexNow = historyIndexRef.current;
+    const currentFen = historyNow[indexNow]?.fen ?? START_FEN;
+    const snapshot = directPreviousRef.current;
+    const { state: nextState, decision } = observePosition(directStabilizerRef.current, {
+      currentFen,
+      history: historyNow,
+      historyIndex: indexNow,
+      previous: snapshot ? { history: snapshot.history, index: snapshot.index } : null,
+      observation: {
+        ok: result.ok,
+        fen: result.fen ?? null,
+        lowConfidence: result.lowConfidence,
+      },
+    });
+    directStabilizerRef.current = nextState;
+
+    if (decision.kind === "unavailable") {
+      // A single failed frame must not hide the last best move; the card
+      // switches to « Recherche de l'échiquier… » after the grace period.
+      const searching = decision.searching || !directSeenBoardRef.current;
+      setDirect((current) => {
+        if (!current.active) return current;
+        return {
+          ...current,
+          confidence: result.confidence,
+          lowConfidence: result.lowConfidence,
+          error: current.error,
+          phase: searching ? "searching" : current.phase === "preparing" ? "live" : current.phase,
+          fen: searching ? null : currentFen,
+          boardFen: searching ? null : currentFen.split(" ")[0],
+        };
+      });
+      return;
+    }
+
+    directSeenBoardRef.current = true;
+    let displayFen = decision.fen;
+    let displayPlacement = decision.placement;
+    if (
+      decision.kind === "move" ||
+      decision.kind === "rollback" ||
+      decision.kind === "resume" ||
+      decision.kind === "reset"
+    ) {
+      const applied = applyStableDecision(decision, "Direct", directPreviousRef);
+      if (applied) {
+        displayFen = applied.fen;
+        displayPlacement = applied.placement;
+      } else {
+        displayFen = currentFen;
+        displayPlacement = currentFen.split(" ")[0];
+      }
+    }
+    if (decision.kind !== "pending") {
+      directRef.current?.setReferenceFen(displayFen);
+    }
     setDirect((current) => {
       if (!current.active) return current;
       return {
         ...current,
         confidence: result.confidence,
         lowConfidence: result.lowConfidence,
-        error: result.ok ? null : current.error,
-        phase: result.ok ? "live" : "searching",
-        fen: result.ok ? result.fen ?? null : null,
-        boardFen: result.ok ? result.boardFen ?? null : null,
-        orientation: result.orientation,
+        error: null,
+        phase: "live",
+        fen: displayFen,
+        boardFen: displayPlacement,
+        orientation: decision.kind === "pending" ? current.orientation : result.orientation,
       };
     });
-    if (!result.ok || !result.fen) return;
-    // applyLiveFen ignores frames whose placement did not change, so calling
-    // it on every recognized frame also covers a result without `boardFen`.
-    applyLiveFen(result.fen, "Direct");
   };
   directHandlerRef.current = handleDirectFrame;
 
@@ -825,6 +1028,9 @@ export default function App() {
   const startLive = async () => {
     if (liveRef.current?.active) return;
     if (directRef.current?.isActive) stopDirect();
+    liveStabilizerRef.current = INITIAL_STABILIZER;
+    liveSeenBoardRef.current = false;
+    livePreviousRef.current = null;
     setLive({ ...EMPTY_LIVE, active: true });
     const capture = new LiveCapture({
       orientation: recognitionOrientation === "auto" ? orientation : recognitionOrientation,
@@ -863,6 +1069,9 @@ export default function App() {
   const stopLive = () => {
     liveRef.current?.stop();
     liveRef.current = null;
+    liveStabilizerRef.current = INITIAL_STABILIZER;
+    liveSeenBoardRef.current = false;
+    livePreviousRef.current = null;
     setLiveStream(null);
     setLive(EMPTY_LIVE);
     notify("Capture arrêtée", "info");
@@ -871,6 +1080,9 @@ export default function App() {
   const startDirect = async () => {
     if (directRef.current?.isActive) return;
     if (liveRef.current?.active) stopLive();
+    directStabilizerRef.current = INITIAL_STABILIZER;
+    directSeenBoardRef.current = false;
+    directPreviousRef.current = null;
     const generation = ++directGenerationRef.current;
     const nativeDirect = isIOSNative() && hasNativeBridge();
     setDirect({
@@ -895,11 +1107,18 @@ export default function App() {
       },
       onState: (state) => {
         if (generation !== directGenerationRef.current || !state.active) return;
-        setDirect((current) =>
-          current.active
-            ? { ...current, phase: state.phase, fps: state.fps, frames: state.frames }
-            : current
-        );
+        setDirect((current) => {
+          if (!current.active) return current;
+          // Per-frame capture state used to toggle "live"/"searching"; the
+          // stabilizer now decides after the failure grace period.
+          const phase =
+            state.phase === "preparing"
+              ? "preparing"
+              : state.frames === 0 && state.phase === "searching"
+              ? "searching"
+              : current.phase;
+          return { ...current, phase, fps: state.fps, frames: state.frames };
+        });
       },
       onEnded: (reason, error) => {
         if (generation !== directGenerationRef.current) return;
@@ -992,6 +1211,19 @@ export default function App() {
   useEffect(() => {
     liveRef.current?.setReferenceFen(currentFen);
     directRef.current?.setReferenceFen(currentFen);
+    // Keep the displayed recognized position canonical: the recognizer cannot
+    // infer the turn, castling rights or en-passant square, so when its
+    // placement is the board shown by the analyser, display the analyser's FEN.
+    setLive((current) =>
+      current.fen && current.fen !== currentFen && samePlacement(current.fen, currentFen)
+        ? { ...current, fen: currentFen, boardFen: currentFen.split(" ")[0] }
+        : current
+    );
+    setDirect((current) =>
+      current.fen && current.fen !== currentFen && samePlacement(current.fen, currentFen)
+        ? { ...current, fen: currentFen, boardFen: currentFen.split(" ")[0] }
+        : current
+    );
   }, [currentFen]);
 
   useEffect(() => {

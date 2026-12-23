@@ -100,6 +100,8 @@ export class DirectCapture {
   private unsubscribeFrame: (() => void) | null = null;
   private unsubscribeState: (() => void) | null = null;
   private lastNativeFrameAt = 0;
+  /** Bumped when the recognition mapping changes, to drop in-flight frames. */
+  private visionVersion = 0;
 
   constructor(options: DirectCaptureOptions) {
     this.options = options;
@@ -122,12 +124,14 @@ export class DirectCapture {
     this.orientation = orientation;
     this.board = null;
     this.lastFen = null;
+    this.visionVersion += 1;
   }
 
   setAutoOrientation(enabled: boolean): void {
     if (this.autoOrientation === enabled) return;
     this.autoOrientation = enabled;
     this.lastFen = null;
+    this.visionVersion += 1;
   }
 
   setTurn(turn: Color): void {
@@ -299,6 +303,7 @@ export class DirectCapture {
   }
 
   private async processImage(image: RgbaImage): Promise<void> {
+    const version = this.visionVersion;
     const result = await recognizePositionAdvanced(image, {
       orientation: this.orientation,
       autoOrientation: this.autoOrientation,
@@ -306,7 +311,7 @@ export class DirectCapture {
       referenceFen: this.referenceFen ?? undefined,
       previousBoard: this.board,
     });
-    if (!this.active) return;
+    if (!this.active || version !== this.visionVersion) return;
     if (result.board) this.board = result.board;
     const changed = Boolean(result.boardFen && result.boardFen !== this.lastFen);
     if (changed) this.lastFen = result.boardFen ?? null;

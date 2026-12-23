@@ -43,6 +43,8 @@ export class LiveCapture {
   private referenceFen: string | null;
   private options: LiveCaptureOptions;
   private busy = false;
+  /** Bumped when the recognition mapping changes, to drop in-flight frames. */
+  private visionVersion = 0;
 
   constructor(options: LiveCaptureOptions) {
     this.options = options;
@@ -65,12 +67,14 @@ export class LiveCapture {
     this.orientation = orientation;
     this.board = null;
     this.lastFen = null;
+    this.visionVersion += 1;
   }
 
   setAutoOrientation(enabled: boolean): void {
     if (this.autoOrientation === enabled) return;
     this.autoOrientation = enabled;
     this.lastFen = null;
+    this.visionVersion += 1;
   }
 
   setTurn(turn: Color): void {
@@ -135,6 +139,7 @@ export class LiveCapture {
     this.busy = true;
     try {
       const image = imageFromVideo(this.video);
+      const version = this.visionVersion;
       const result = await recognizePositionAdvanced(image, {
         orientation: this.orientation,
         autoOrientation: this.autoOrientation,
@@ -142,6 +147,9 @@ export class LiveCapture {
         referenceFen: this.referenceFen ?? undefined,
         previousBoard: this.board,
       });
+      // An orientation change or a stop while the scan was running makes
+      // this frame obsolete: the next tick uses the new mapping.
+      if (!this.stream || version !== this.visionVersion) return;
       if (result.board) this.board = result.board;
       const changed = Boolean(result.boardFen && result.boardFen !== this.lastFen);
       if (changed) this.lastFen = result.boardFen ?? null;

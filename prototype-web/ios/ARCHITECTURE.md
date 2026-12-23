@@ -13,7 +13,7 @@ n'est réécrite en Swift.
 
 | Approche | Parité fonctionnelle | Risque | Effort |
 |---|---|---|---|
-| Réécriture SwiftUI complète | Faible au départ : 700 Ko de TypeScript, Stockfish WASM, ONNX, 9 exercices, 271 tests | Très élevé : chaque règle doit être re-testée, divergence probable | Très important |
+| Réécriture SwiftUI complète | Faible au départ : 700 Ko de TypeScript, Stockfish WASM, ONNX, 9 exercices, 282 tests | Très élevé : chaque règle doit être re-testée, divergence probable | Très important |
 | WebView + contenu en ligne | Moyenne | Dépend du réseau, origine différente, localStorage et API instables | Faible mais fragile |
 | **Coque SwiftUI + WKWebView + serveur HTTP local** | **Élevée : le bundle web validé est embarqué tel quel** | Moyen : limites propres à WKWebView (capture d'écran, WASM, permissions) | Maîtrisé |
 
@@ -107,8 +107,17 @@ qui préserve l'état de l'analyse, de la partie Chess.com et des exercices.
     pleine force, **PiP système** affichant le meilleur coup absolu
     (`analysis.best`) et sa classification (`analysis.best.classification`).
     La PiP reste ouverte et montre « Recherche de l'échiquier… » sans
-    échiquier ; bouton Démarrer/Arrêter, état (recherche, direct,
-    FPS/confiance), permission et erreurs ;
+    échiquier. Les changements de position sont stabilisés : un coup légal
+    sûr est appliqué dès la première frame (une frame de plus si des cases
+    sont peu sûres), tandis qu'un retour, une reprise ou une nouvelle
+    position exigent plusieurs frames consécutives. Une flèche, une sélection
+    ou une pièce glissée ne réinitialise plus l'historique ; un retour à
+    une position connue est annulé et un reset garde la session précédente
+    pour un retour éventuel. Les positions affichées et analysées sont les
+    FEN canoniques de chess.js (trait, roque, prise en passant) et la carte
+    compare les placements, jamais les champs devinés par la reconnaissance ;
+    bouton Démarrer/Arrêter, état (recherche, direct, FPS/confiance),
+    permission et erreurs ;
   - **FEN** : saisie/validation, édition via la modale FEN.
 - Panneau d'analyse : profondeur, meilleur coup, variantes MultiPV,
   classification du coup, evaluation, progression, arrêt.
@@ -366,6 +375,7 @@ prototype-web/
 ├── lib/platform.ts                 # pont, copie, partage, frames/état Direct
 ├── lib/live/capture.ts             # caméra arrière sur iOS
 ├── lib/direct/capture.ts           # capture Direct (getDisplayMedia / ReplayKit)
+├── lib/vision/stabilizer.ts        # stabilisation multi-frames, rollback, FEN canonique
 ├── lib/direct/card.ts              # carte « Meilleur coup » (analyse.best)
 ├── lib/direct/cardCanvas.ts        # rendu PNG de la mini-carte pour la PiP système
 ├── lib/direct/pip.ts               # Document Picture-in-Picture
@@ -420,7 +430,7 @@ prototype-web/
 cd prototype-web
 npm ci
 npm run typecheck
-npm run test          # 27 fichiers, 271 tests (dont les tests Direct)
+npm run test          # 28 fichiers, 282 tests (dont les tests Direct)
 npm run build
 ```
 
@@ -463,7 +473,7 @@ embarquée, la feuille de diffusion ne la propose pas.
 
 ### Mode Direct : à exécuter
 
-- `npm run typecheck`, `npm run test` (27 fichiers, 271 tests attendus) et
+- `npm run typecheck`, `npm run test` (28 fichiers, 282 tests attendus) et
   `npm run build`.
 - Preview web (Chrome/Edge) : onglet Direct, `getDisplayMedia`, Document PiP,
   carte « Meilleur coup », perte d'échiquier → « Recherche de l'échiquier… »,

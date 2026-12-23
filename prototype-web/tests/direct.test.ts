@@ -10,6 +10,19 @@ import {
 } from "../lib/direct/card";
 
 const AFTER_E4 = moveFromFen(START_FEN, "e2", "e4").fen as string;
+// 1.e4 Nf6 2.e5 d5: a real en-passant square (d6) is present in the FEN.
+const AFTER_EN_PASSANT = (() => {
+  let fen = START_FEN;
+  for (const [from, to] of [
+    ["e2", "e4"],
+    ["g8", "f6"],
+    ["e4", "e5"],
+    ["d7", "d5"],
+  ] as const) {
+    fen = moveFromFen(fen, from, to).fen as string;
+  }
+  return fen;
+})();
 
 function analysisFor(fen: string): Analysis {
   return {
@@ -112,6 +125,38 @@ describe("Direct PiP card", () => {
       analysis: analysisFor(START_FEN),
     });
     expect(stale).toEqual({ kind: "analyzing", title: ANALYZING_TITLE });
+  });
+
+  it("matches the analysis by placement even when recognition got the turn or en passant wrong", () => {
+    const analysis = analysisFor(AFTER_E4);
+    // The frame was recognized before the capture's turn was synced: it says
+    // White to move although the analysed position is Black to move.
+    const recognized = `${AFTER_E4.split(" ")[0]} w KQkq - 0 1`;
+    const card = buildDirectCard({
+      active: true,
+      phase: "live",
+      fen: recognized,
+      analysis,
+    });
+    expect(card.kind).toBe("ready");
+    if (card.kind !== "ready") return;
+    expect(card.text).toBe("E7→E5");
+    expect(card.fen).toBe(AFTER_E4);
+
+    // Recognition never knows the en-passant square; it must not hide the
+    // best move for the very same piece placement.
+    const epAnalysis = analysisFor(AFTER_EN_PASSANT);
+    const epRecognized = `${AFTER_EN_PASSANT.split(" ")[0]} w KQkq - 0 3`;
+    const epCard = buildDirectCard({
+      active: true,
+      phase: "live",
+      fen: epRecognized,
+      analysis: epAnalysis,
+    });
+    expect(epCard.kind).toBe("ready");
+    if (epCard.kind !== "ready") return;
+    expect(epCard.fen).toBe(AFTER_EN_PASSANT);
+    expect(epCard.fen).toContain(" d6 ");
   });
 
   it("shows the absolute best move and its own classification, never the adapted move", () => {

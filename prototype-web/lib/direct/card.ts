@@ -1,11 +1,11 @@
 import {
   pieceAsset,
   pieceAtSquare,
-  positionKey,
   type Analysis,
   type Color,
   type PieceType,
 } from "../chess";
+import { samePlacement } from "../game";
 import { classificationFor, type Classification } from "../engine/classify";
 import type { DirectPhase } from "./types";
 
@@ -40,7 +40,11 @@ export interface DirectCardInput {
   phase: DirectPhase;
   /** Last recognized FEN, only when a board is actually detected. */
   fen: string | null;
-  /** Analysis matching the current recognized FEN, null while it runs. */
+  /**
+   * Analysis matching the current recognized placement, null while it runs.
+   * Turn, castling and en-passant are matched by the caller, not here:
+   * recognition cannot infer them reliably.
+   */
   analysis: Analysis | null;
   error?: string | null;
 }
@@ -76,7 +80,11 @@ export function buildDirectCard(input: DirectCardInput): DirectCardModel {
   }
 
   const analysis = input.analysis;
-  if (!analysis || positionKey(analysis.fen) !== positionKey(input.fen)) {
+  // Recognition cannot reliably infer the turn, castling rights or the
+  // en-passant square; those fields must never hide a best move for the same
+  // piece placement. The caller has already matched the analysis to the
+  // canonical analyser position.
+  if (!analysis || !samePlacement(analysis.fen, input.fen)) {
     return { kind: "analyzing", title: ANALYZING_TITLE };
   }
 
