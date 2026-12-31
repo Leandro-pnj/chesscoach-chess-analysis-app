@@ -26,11 +26,13 @@ export default function FenEditorModal({
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (open) {
-      setValue(currentFen);
-      setError(null);
-    }
-  }, [open, currentFen]);
+    if (!open) return;
+    setValue(currentFen);
+    setError(null);
+    // Only when the editor opens: live recognition changes currentFen in the
+    // background and must not overwrite what the user is typing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;

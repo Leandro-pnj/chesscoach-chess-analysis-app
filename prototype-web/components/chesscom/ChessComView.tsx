@@ -406,7 +406,7 @@ export default function ChessComView({
 
   const openReview = (ply = 1) => {
     if (!review) return;
-    setReviewPly(Math.max(1, Math.min(review.moves.length, ply)));
+    setReviewPly(Math.max(0, Math.min(review.moves.length, ply)));
     setScreen("review");
   };
 

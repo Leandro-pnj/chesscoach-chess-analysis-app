@@ -197,7 +197,15 @@ export function validateFen(input: string): { ok: boolean; fen?: string; error?:
   if (fields.length < 2) {
     return { ok: false, error: "Une FEN doit contenir au moins le plateau et le trait (ex. 8/8/... w - - 0 1)." };
   }
-  const candidate = fields.length >= 6 ? raw : `${raw} ${fields[1]} - - 0 1`;
+  // Pad missing trailing fields with their standard defaults. The old code
+  // appended the turn again in the castling field, so a short FEN such as
+  // "board w" was rejected even though the editor advertises it.
+  const padded = fields.slice(0, 6);
+  const trailingDefaults = ["-", "-", "0", "1"];
+  while (padded.length < 6) {
+    padded.push(trailingDefaults[padded.length - 2] ?? "-");
+  }
+  const candidate = padded.join(" ");
   try {
     const chess = new Chess(candidate);
     if (!isTurnConsistent(chess.fen())) {

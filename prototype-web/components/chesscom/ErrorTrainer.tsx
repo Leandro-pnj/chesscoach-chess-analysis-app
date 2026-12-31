@@ -504,6 +504,8 @@ export default function ErrorTrainer({
   // Re-trigger the animation of the played move for the current error.
   const handleReplay = () => {
     if (!currentError || isTransitioning) return;
+    // Replaying while browsing the game must return to the exercise board.
+    setBrowsePly(null);
     startAnimation(currentError, "replay");
   };
 
