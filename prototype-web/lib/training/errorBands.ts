@@ -1105,30 +1105,79 @@ export function emptyErrorBandProfile(): ErrorBandProfile {
   return { sessions: [], totals: {} };
 }
 
-export function normalizeErrorBandProfile(input: unknown): ErrorBandProfile {
-  if (!input || typeof input !== "object") return emptyErrorBandProfile();
-  const raw = input as Partial<ErrorBandProfile>;
-  const sessions = Array.isArray(raw.sessions)
-    ? raw.sessions
-        .filter(
-          (session): session is ErrorBandSessionRecord =>
-            Boolean(session) &&
-            typeof session === "object" &&
-            typeof session.id === "string" &&
-            typeof session.bandId === "string" &&
-            typeof session.moves === "number"
-        )
-        .slice(-60)
-    : [];
+function isErrorCategory(value: string): value is ErrorCategory {
+  return Object.prototype.hasOwnProperty.call(CATEGORY_LABELS, value);
+}
+
+function isErrorBandId(value: unknown): value is ErrorBandId {
+  return typeof value === "string" && ERROR_BANDS.some((band) => band.id === value);
+}
+
+function safeCount(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? Math.round(value)
+    : 0;
+}
+
+function sanitizeCategories(input: unknown): Partial<Record<ErrorCategory, number>> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return {};
+  const categories: Partial<Record<ErrorCategory, number>> = {};
+  for (const [category, value] of Object.entries(input as Record<string, unknown>)) {
+    if (!isErrorCategory(category)) continue;
+    const count = safeCount(value);
+    if (count > 0) categories[category] = count;
+  }
+  return categories;
+}
+
+function tallyTotals(sessions: ErrorBandSessionRecord[]): Partial<Record<ErrorCategory, number>> {
   const totals: Partial<Record<ErrorCategory, number>> = {};
   for (const session of sessions) {
     for (const [category, count] of Object.entries(session.categories ?? {})) {
-      if (typeof count !== "number" || count <= 0) continue;
-      totals[category as ErrorCategory] =
-        (totals[category as ErrorCategory] ?? 0) + count;
+      if (!isErrorCategory(category) || typeof count !== "number") continue;
+      if (!Number.isFinite(count) || count <= 0) continue;
+      totals[category] = (totals[category] ?? 0) + count;
     }
   }
-  return { sessions, totals };
+  return totals;
+}
+
+export function normalizeErrorBandProfile(input: unknown): ErrorBandProfile {
+  if (!input || typeof input !== "object") return emptyErrorBandProfile();
+  const raw = input as Record<string, unknown>;
+  const sessions: ErrorBandSessionRecord[] = [];
+  if (Array.isArray(raw.sessions)) {
+    for (const item of raw.sessions) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const entry = item as Record<string, unknown>;
+      const id = typeof entry.id === "string" ? entry.id.trim() : "";
+      const bandId = entry.bandId;
+      const moves = entry.moves;
+      if (!id || !isErrorBandId(bandId)) continue;
+      if (typeof moves !== "number" || !Number.isFinite(moves)) continue;
+      sessions.push({
+        id,
+        at:
+          typeof entry.at === "number" && Number.isFinite(entry.at) && entry.at > 0
+            ? entry.at
+            : 0,
+        bandId,
+        userElo:
+          typeof entry.userElo === "number" && Number.isFinite(entry.userElo)
+            ? Math.max(0, Math.round(entry.userElo))
+            : 0,
+        moves: Math.max(0, Math.round(moves)),
+        inaccuracies: safeCount(entry.inaccuracies),
+        mistakes: safeCount(entry.mistakes),
+        blunders: safeCount(entry.blunders),
+        errors: safeCount(entry.errors),
+        categories: sanitizeCategories(entry.categories),
+        corrected: safeCount(entry.corrected),
+      });
+    }
+  }
+  const limited = sessions.slice(-60);
+  return { sessions: limited, totals: tallyTotals(limited) };
 }
 
 export function loadErrorBandProfile(): ErrorBandProfile {
@@ -1156,15 +1205,7 @@ export function recordErrorBandSession(
   session: ErrorBandSessionRecord
 ): ErrorBandProfile {
   const sessions = [...profile.sessions, session].slice(-60);
-  const totals: Partial<Record<ErrorCategory, number>> = {};
-  for (const item of sessions) {
-    for (const [category, count] of Object.entries(item.categories ?? {})) {
-      if (typeof count !== "number" || count <= 0) continue;
-      totals[category as ErrorCategory] =
-        (totals[category as ErrorCategory] ?? 0) + count;
-    }
-  }
-  return { sessions, totals };
+  return { sessions, totals: tallyTotals(sessions) };
 }
 
 export function updateSessionCorrected(
@@ -1172,11 +1213,13 @@ export function updateSessionCorrected(
   sessionId: string,
   corrected: number
 ): ErrorBandProfile {
+  const nextCorrected =
+    typeof corrected === "number" && Number.isFinite(corrected) ? Math.max(0, corrected) : 0;
   return {
     ...profile,
     sessions: profile.sessions.map((session) =>
       session.id === sessionId
-        ? { ...session, corrected: Math.max(session.corrected, corrected) }
+        ? { ...session, corrected: Math.max(session.corrected, nextCorrected) }
         : session
     ),
   };
@@ -1195,7 +1238,13 @@ export function recurringErrors(
   return Object.entries(profile.totals)
     .filter((entry): entry is [ErrorCategory, number] => {
       const [category, count] = entry;
-      return category !== "fine" && typeof count === "number" && count > 0;
+      return (
+        isErrorCategory(category) &&
+        category !== "fine" &&
+        typeof count === "number" &&
+        Number.isFinite(count) &&
+        count > 0
+      );
     })
     .map(([category, count]) => ({
       category,

@@ -1,6 +1,6 @@
 import type { ClassificationKey } from "../engine/classify";
 import type { Color } from "../chess";
-import type { ChessComGame } from "./types";
+import type { ChessComGame, PlayerReviewStats } from "./types";
 
 /** Order used by the summary table, matching Chess.com. */
 export const CLASSIFICATION_ORDER: ClassificationKey[] = [
@@ -97,4 +97,23 @@ export function movePrefixFor(move: {
   color: Color;
 }): string {
   return `${moveNumberFor(move)}${move.color === "w" ? "." : "..."}`;
+}
+
+/**
+ * A side with no rated move (only book moves, or no move yet) has no
+ * meaningful accuracy or Elo estimate. The UI shows « — » instead of the
+ * misleading 0,0 % / 0 that the review stores for that case.
+ */
+export function hasRatedStats(stats?: PlayerReviewStats): stats is PlayerReviewStats {
+  return Boolean(stats && stats.moves - (stats.counts.book ?? 0) > 0);
+}
+
+export function formatAccuracy(stats?: PlayerReviewStats): string {
+  if (!hasRatedStats(stats)) return "—";
+  return `${stats.accuracy.toFixed(1).replace(".", ",")} %`;
+}
+
+export function formatEstimatedElo(stats?: PlayerReviewStats): string {
+  if (!hasRatedStats(stats)) return "—";
+  return `${stats.estimatedElo}`;
 }

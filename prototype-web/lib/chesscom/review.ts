@@ -313,21 +313,26 @@ function statsFor(color: Color, moves: ReviewedMove[]): PlayerReviewStats {
   const counts = emptyCounts();
   for (const move of own) counts[move.classification.key] += 1;
   const rated = own.filter((move) => !move.isBook);
-  const accuracy = weightedAccuracy(
-    rated.map((move) => ({
-      accuracy: move.accuracy,
-      // Sharp positions matter more: the evaluation swing of the move is a
-      // transparent proxy for Chess.com's volatility weighting.
-      weight: 1 + Math.min(2, Math.abs(move.evalBeforeCp - move.evalAfterCp) / 300),
-    }))
-  );
+  const accuracy = rated.length
+    ? weightedAccuracy(
+        rated.map((move) => ({
+          accuracy: move.accuracy,
+          // Sharp positions matter more: the evaluation swing of the move is a
+          // transparent proxy for Chess.com's volatility weighting.
+          weight: 1 + Math.min(2, Math.abs(move.evalBeforeCp - move.evalAfterCp) / 300),
+        }))
+      )
+    : 0;
   const averageLossCp = rated.length
     ? Math.round(rated.reduce((sum, move) => sum + move.lossCp, 0) / rated.length)
     : 0;
   return {
     color,
-    accuracy: Math.round(accuracy * 10) / 10,
-    estimatedElo: estimateElo(accuracy),
+    // A side with no rated move has no accuracy or Elo estimate; 0 marks the
+    // absence instead of the 100 % / 2800 Elo that the empty weighted mean
+    // would otherwise produce.
+    accuracy: rated.length ? Math.round(accuracy * 10) / 10 : 0,
+    estimatedElo: rated.length ? estimateElo(accuracy) : 0,
     averageLossCp,
     moves: own.length,
     counts,

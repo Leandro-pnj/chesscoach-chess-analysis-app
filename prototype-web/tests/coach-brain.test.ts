@@ -52,6 +52,17 @@ describe("hangingPieces", () => {
     expect(pieces).toHaveLength(0);
   });
 
+  it("does not flag a defended piece attacked only by the enemy king", () => {
+    // Knight e4 defended by the d3 pawn; only the black king attacks it.
+    expect(hangingPieces("8/8/8/4k3/4N3/3P4/8/4K3 w - - 0 1", "w")).toEqual([]);
+  });
+
+  it("still flags an undefended piece attacked only by the enemy king", () => {
+    const pieces = hangingPieces("8/8/8/4k3/4N3/8/8/4K3 w - - 0 1", "w");
+    expect(pieces).toHaveLength(1);
+    expect(pieces[0]).toMatchObject({ square: "e4", type: "n", defended: false });
+  });
+
   it("returns nothing on an invalid FEN", () => {
     expect(hangingPieces("not a fen", "w")).toEqual([]);
   });

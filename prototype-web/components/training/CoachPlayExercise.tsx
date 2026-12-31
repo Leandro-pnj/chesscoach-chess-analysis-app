@@ -188,7 +188,7 @@ function CoachEvalBar({
   bottomColor?: Color;
 }) {
   const isMate = Math.abs(cp) >= 9_000;
-  const percent = isMate ? 100 : evalToPercent(cp);
+  const percent = isMate ? (cp > 0 ? 100 : 0) : evalToPercent(cp);
   const label = cp >= 9000 ? "1-0" : cp <= -9000 ? "0-1" : formatCoachEval(cp);
   return (
     <div

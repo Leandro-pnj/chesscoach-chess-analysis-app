@@ -23,7 +23,12 @@ import {
   timeControlLabel,
   userColorForGame,
 } from "../lib/chesscom/pgn";
-import { moveNumberFor, movePrefixFor } from "../lib/chesscom/format";
+import {
+  formatAccuracy,
+  formatEstimatedElo,
+  moveNumberFor,
+  movePrefixFor,
+} from "../lib/chesscom/format";
 import { accuracyByPhase } from "../lib/chesscom/skills";
 import { buildShareText } from "../lib/chesscom/share";
 import type {
@@ -184,6 +189,10 @@ describe("Chess.com PGN", () => {
     expect(userColorForGame(game, "")).toBeUndefined();
     expect(timeControlLabel("600+5")).toBe("10 min + 5 s");
     expect(timeControlLabel("1/86400")).toBe("1 jour/coup");
+    expect(timeControlLabel("1/259200")).toBe("3 jours/coup");
+    expect(timeControlLabel("1/172800")).toBe("2 jours/coup");
+    expect(timeControlLabel("1/7200")).toBe("2 h/coup");
+    expect(timeControlLabel("1/1800")).toBe("30 min/coup");
     expect(gameMoveCount(game)).toBe(3);
   });
 
@@ -407,6 +416,11 @@ describe("Chess.com coach", () => {
     expect(findHangingPiece(START_FEN, "w")).toBeNull();
   });
 
+  it("does not flag a defended piece attacked only by the enemy king", () => {
+    // White knight e4 defended by the d3 pawn; only the black king attacks it.
+    expect(findHangingPiece("8/8/8/4k3/4N3/3P4/8/4K3 w - - 0 1", "w")).toBeNull();
+  });
+
   it("builds a factual book explanation and opening line", () => {
     expect(openingLine("Modern Defense", "e4")).toBe("Modern Defense with 1.e4");
     const explanation = buildCoachExplanation({
@@ -458,6 +472,30 @@ describe("Chess.com coach", () => {
     expect(explanation.title).toContain("gaffe");
     expect(explanation.short).toContain("Nf3");
     expect(explanation.facts.join(" ")).toContain("Nf3");
+  });
+
+  it("recognises castling even when the SAN carries a check suffix", () => {
+    const explanation = buildCoachExplanation({
+      san: "O-O+",
+      color: "w",
+      userColor: "w",
+      ply: 6,
+      classification: classificationFor("best"),
+      beforeCp: 50,
+      afterCp: 70,
+      bestSan: "O-O+",
+      bestFrom: "e1",
+      bestTo: "g1",
+      playedFrom: "e1",
+      playedTo: "g1",
+      isBook: false,
+      isLastBook: false,
+      isBest: true,
+      fenBefore: "5k2/8/8/8/8/8/8/4K2R w K - 0 1",
+      fenAfter: "5k2/8/8/8/8/8/8/5RK1 b - - 1 1",
+    });
+    expect(explanation.short).toContain("met le roi à l'abri");
+    expect(explanation.short).toContain("tour");
   });
 });
 
@@ -611,6 +649,21 @@ describe("Chess.com share text and skills", () => {
     expect(text).toContain("de précision");
     expect(text).toContain("1. e4 — Gaffe");
     expect(text).toContain("Analyse Stockfish");
+  });
+
+  it("shows a dash when a side has no rated move", () => {
+    const bookOnly: PlayerReviewStats = {
+      ...stats("w", 0),
+      estimatedElo: 0,
+      counts: { ...emptyCounts(), book: 1 },
+    };
+    const text = buildShareText(makeReview({ white: bookOnly }));
+    expect(text).toContain("Blancs : — de précision · Elo estimé — · 1 coup");
+    expect(text).not.toContain("0,0 %");
+    expect(formatAccuracy(bookOnly)).toBe("—");
+    expect(formatEstimatedElo(bookOnly)).toBe("—");
+    expect(formatAccuracy(stats("w", 88.5))).toBe("88,5 %");
+    expect(formatEstimatedElo(stats("w", 88.5))).toBe(`${estimateElo(88.5)}`);
   });
 
   it("splits accuracy into opening, middlegame and endgame", () => {

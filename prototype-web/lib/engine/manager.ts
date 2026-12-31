@@ -234,7 +234,7 @@ export class EngineManager {
   private evalCache = new Map<string, RawLine>();
   private adaptedCache = new Map<string, RawLine>();
   private classifierBaseCache = new Map<string, FullBase>();
-  private classifierEvalCache = new Map<string, number>();
+  private classifierEvalCache = new Map<string, RawLine>();
   private resourceOptions = { threads: 1, hash: 64 };
 
   onStatus(handler: (status: EngineStatus) => void): () => void {
@@ -489,14 +489,14 @@ export class EngineManager {
     uci: string,
     depth: number,
     movetime: number
-  ): Promise<number> {
+  ): Promise<RawLine> {
     await this.init();
     if (!this.classifier) throw new Error("Moteur de classification indisponible.");
     const key = `${fen}|${uci}|d${depth}|t${movetime}`;
     const cached = this.classifierEvalCache.get(key);
     if (cached !== undefined) return cached;
     const engine = this.classifier;
-    const score = await this.enqueueClassifier(async () => {
+    const line = await this.enqueueClassifier(async () => {
       await engine.setOptions({
         UCI_LimitStrength: false,
         "Skill Level": 20,
@@ -510,16 +510,16 @@ export class EngineManager {
         movetime,
         searchmoves: [uci],
       });
-      const line = result.lines.map(lineFromInfo).find((item): item is RawLine => Boolean(item));
-      if (!line) throw new Error("Évaluation du coup joué impossible.");
-      return line.scoreSide;
+      const evaluated = result.lines.map(lineFromInfo).find((item): item is RawLine => Boolean(item));
+      if (!evaluated) throw new Error("Évaluation du coup joué impossible.");
+      return evaluated;
     });
-    this.classifierEvalCache.set(key, score);
+    this.classifierEvalCache.set(key, line);
     if (this.classifierEvalCache.size > 120) {
       const first = this.classifierEvalCache.keys().next().value;
       if (first) this.classifierEvalCache.delete(first);
     }
-    return score;
+    return line;
   }
 
   private baseKey(fen: string, multipv: number, depth: number, movetime: number): string {
@@ -618,15 +618,16 @@ export class EngineManager {
     fen: string,
     plan: EngineLevelPlan,
     depth: number,
-    movetime: number
+    movetime: number,
+    force = false
   ): Promise<RawLine | null> {
     if (plan.mode === "random") return null;
     await this.init();
     if (!this.limited) throw new Error("Moteur bridé indisponible.");
     const engine = this.limited;
-    const key = `${fen}|${plan.mode}|${plan.uciElo ?? "x"}|${plan.requestedElo}|d${depth}|t${movetime}`;
+    const key = `${fen}|${plan.mode}|${plan.uciElo ?? "x"}|${plan.requestedElo}|n${plan.nodes ?? 0}|d${depth}|t${movetime}`;
     const cached = this.adaptedCache.get(key);
-    if (cached) return cached;
+    if (cached && !force) return cached;
 
     const candidates = await this.enqueueLimited(async () => {
       const resource = this.engineResourceOptions(engine, 32);
@@ -744,13 +745,11 @@ export class EngineManager {
         (max, line) => (max === undefined ? line.scoreSide : Math.max(max, line.scoreSide)),
         undefined
       );
-    const top = base.lines.slice(0, Math.max(5, Math.min(multipv, base.lines.length))).map((line, index) =>
-      moveHint(fen, line, index + 1, base.bestSideCp, turn, userElo, secondBestSideCp)
-    );
-    const best = top[0];
     const allHints = base.lines.map((line, index) =>
       moveHint(fen, line, index + 1, base.bestSideCp, turn, userElo, secondBestSideCp)
     );
+    const top = allHints.slice(0, Math.max(5, Math.min(multipv, base.lines.length)));
+    const best = allHints.find((hint) => hint.uci === bestLine.uci) ?? top[0];
     let adapted = best;
     if (adaptedUci) {
       const existing = allHints.find((hint) => hint.uci === adaptedUci);
@@ -827,7 +826,7 @@ export class EngineManager {
     const limitedPromise: Promise<RawLine | null> =
       plan.mode === "random"
         ? Promise.resolve(null)
-        : this.adaptedSearch(safeFen, plan, adaptedDepth, Math.max(300, Math.min(movetime, 1200))).catch((error) => {
+        : this.adaptedSearch(safeFen, plan, adaptedDepth, Math.max(300, Math.min(movetime, 1200)), force).catch((error) => {
             if (error instanceof CancelledError) throw error;
             console.warn("[ChessCoach] moteur bridé indisponible:", error);
             return null;
@@ -894,17 +893,17 @@ export class EngineManager {
     const safeParent = requireValidFen(parentFen);
     const base = await this.analyzeClassifierBase(safeParent, 5, depth, movetime);
     const turn = base.turn;
-    let playedSide = base.lines.find((line) => line.uci === uci)?.scoreSide;
     let playedLine = base.lines.find((line) => line.uci === uci);
-    if (playedSide === undefined) {
-      playedSide = await this.evaluateMoveClassifier(
+    if (!playedLine) {
+      const evaluated = await this.evaluateMoveClassifier(
         safeParent,
         uci,
         Math.max(8, Math.round(depth * 0.7)),
         Math.max(250, Math.min(movetime, 900))
       );
-      playedLine = { multipv: 99, uci, scoreSide: playedSide, pv: [uci] };
+      playedLine = { ...evaluated, multipv: 99 };
     }
+    const playedSide = playedLine.scoreSide;
     const best = base.lines.find((line) => line.scoreSide === base.bestSideCp) ?? base.lines[0];
     const secondBestSideCp = base.lines
       .filter((line) => line.uci !== best.uci)
@@ -980,12 +979,13 @@ export class EngineManager {
         secondBestSideCp
       )
     );
+    const bestHint = top.find((hint) => hint.uci === bestLine.uci) ?? top[0];
     return {
       fen: safeFen,
       turn: base.turn,
-      evalCp: top[0]?.evalCp ?? 0,
+      evalCp: bestHint?.evalCp ?? 0,
       mate: bestLine.mate,
-      best: top[0],
+      best: bestHint,
       top,
       depth: base.depth,
       nodes: base.nodes,

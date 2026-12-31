@@ -226,4 +226,43 @@ describe("error band profile", () => {
     expect(normalized.totals.hanging).toBe(1);
     expect(normalizeErrorBandProfile("nope").sessions).toHaveLength(0);
   });
+
+  it("sanitizes malformed sessions, counters and categories from storage", () => {
+    const malformed = normalizeErrorBandProfile({
+      sessions: [
+        {
+          id: "ok",
+          bandId: "800-1200",
+          moves: 8,
+          errors: "beaucoup",
+          corrected: Number.NaN,
+          categories: { hanging: 1, fine: 2, unknown: 4, plan: Number.NaN },
+        },
+        { id: "bad-band", bandId: "9000-1000", moves: 5, categories: { hanging: 3 } },
+        { id: "bad-moves", bandId: "800-1200", moves: "8" },
+        null,
+        "nope",
+      ],
+    });
+    expect(malformed.sessions).toHaveLength(1);
+    expect(malformed.sessions[0]).toMatchObject({
+      id: "ok",
+      bandId: "800-1200",
+      moves: 8,
+      errors: 0,
+      corrected: 0,
+      categories: { hanging: 1, fine: 2 },
+    });
+    expect(malformed.sessions[0].at).toBe(0);
+    expect(malformed.totals).toEqual({ hanging: 1, fine: 2 });
+    expect(updateSessionCorrected(malformed, "ok", Number.NaN).sessions[0].corrected).toBe(0);
+    expect(updateSessionCorrected(malformed, "ok", 3).sessions[0].corrected).toBe(3);
+    expect(recurringErrors(malformed)).toEqual([
+      { category: "hanging", label: "Pièce laissée en prise", count: 1 },
+    ]);
+    const trend = bandTrend(malformed, "800-1200");
+    expect(trend).toHaveLength(1);
+    expect(trend[0].errors).toBe(0);
+    expect(trend[0].errorsPerTenMoves).toBe(0);
+  });
 });

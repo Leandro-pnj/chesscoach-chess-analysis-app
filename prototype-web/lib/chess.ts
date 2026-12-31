@@ -428,8 +428,33 @@ export function undoTransition(
   newFen: string,
   lastMove?: { from?: string; to?: string } | null
 ): MoveTransition | null {
-  if (!lastMove?.from || !lastMove?.to) return null;
-  const forward = moveTransition(newFen, oldFen, { from: lastMove.to, to: lastMove.from });
+  if (oldFen === newFen) return null;
+
+  let forward: MoveTransition | null = null;
+  if (lastMove?.from && lastMove?.to) {
+    forward = moveTransition(newFen, oldFen, { from: lastMove.to, to: lastMove.from });
+  }
+  if (!forward) {
+    // History navigation passes the move that led TO the older position (or
+    // none at all, on the initial position). Recover the undone move straight
+    // from the two FENs so stepping back still glides.
+    try {
+      const game = new Chess(newFen);
+      for (const move of game.moves({ verbose: true })) {
+        const played = game.move({ from: move.from, to: move.to, promotion: move.promotion });
+        if (!played) continue;
+        const candidateFen = game.fen();
+        const from = played.from;
+        const to = played.to;
+        game.undo();
+        if (candidateFen !== oldFen) continue;
+        forward = moveTransition(newFen, oldFen, { from, to });
+        if (forward) break;
+      }
+    } catch {
+      return null;
+    }
+  }
   if (!forward) return null;
 
   // Rewinding a promotion would slide the promoted piece back as if it were

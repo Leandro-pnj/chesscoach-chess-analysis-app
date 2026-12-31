@@ -249,6 +249,10 @@ export function createRandomTrainingHistory(plies = 10): HistoryEntry[] {
   return entries;
 }
 
+function trainingCounter(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
+}
+
 export function loadTrainingStats(): TrainingStats {
   if (typeof localStorage === "undefined") return EMPTY_TRAINING;
   try {
@@ -256,10 +260,13 @@ export function loadTrainingStats(): TrainingStats {
     if (!raw) return EMPTY_TRAINING;
     const parsed = JSON.parse(raw) as Partial<TrainingStats>;
     return {
-      sessions: Math.max(0, Math.round(parsed.sessions ?? 0)),
-      positions: Math.max(0, Math.round(parsed.positions ?? 0)),
-      best: Math.max(0, Math.round(parsed.best ?? 0)),
-      lastAt: typeof parsed.lastAt === "number" ? parsed.lastAt : null,
+      sessions: trainingCounter(parsed.sessions),
+      positions: trainingCounter(parsed.positions),
+      best: trainingCounter(parsed.best),
+      lastAt:
+        typeof parsed.lastAt === "number" && Number.isFinite(parsed.lastAt) && parsed.lastAt > 0
+          ? parsed.lastAt
+          : null,
       history: normalizeTrainingHistory(parsed.history),
     };
   } catch {

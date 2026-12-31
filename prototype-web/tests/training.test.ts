@@ -85,4 +85,27 @@ describe("training stats persistence", () => {
     localStorage.setItem(TRAINING_KEY, "{oops");
     expect(loadTrainingStats()).toEqual(EMPTY_TRAINING);
   });
+
+  it("sanitizes non-finite counters and timestamps from storage", () => {
+    localStorage.setItem(
+      TRAINING_KEY,
+      '{"sessions":1e999,"positions":"12","best":-4,"lastAt":1e999,"history":[]}'
+    );
+    expect(loadTrainingStats()).toMatchObject({
+      sessions: 0,
+      positions: 0,
+      best: 0,
+      lastAt: null,
+    });
+    localStorage.setItem(
+      TRAINING_KEY,
+      JSON.stringify({ sessions: 4.6, positions: 2, best: 1, lastAt: 123, history: [] })
+    );
+    expect(loadTrainingStats()).toMatchObject({
+      sessions: 5,
+      positions: 2,
+      best: 1,
+      lastAt: 123,
+    });
+  });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Chess } from "chess.js";
-import { START_FEN, moveTransition } from "../lib/chess";
+import { START_FEN, moveTransition, undoTransition } from "../lib/chess";
 
 function after(fen: string, san: string): string {
   const game = new Chess(fen);
@@ -93,5 +93,57 @@ describe("moveTransition (board slide animation)", () => {
     expect(moveTransition(START_FEN, afterE5, { from: "e7", to: "e5" })).toBeNull();
     // A FEN edit that changes more than the move is not animated.
     expect(moveTransition(START_FEN, afterE4.replace("0 1", "0 2"), { from: "e2", to: "e4" })).toBeNull();
+  });
+});
+
+describe("undoTransition (history rewind)", () => {
+  it("slides a piece back to its previous square", () => {
+    const afterE4 = after(START_FEN, "e4");
+    expect(undoTransition(afterE4, START_FEN, { from: "e4", to: "e2" })).toEqual({
+      pieces: [{ from: "e4", to: "e2", color: "w", type: "p" }],
+      distance: 2,
+    });
+  });
+
+  it("recovers the undone move when metadata belongs to the older position", () => {
+    const afterE4 = after(START_FEN, "e4");
+    // History navigation passes history[index].from/to of the displayed position.
+    expect(undoTransition(afterE4, START_FEN, { from: "e2", to: "e4" })).toMatchObject({
+      pieces: [{ from: "e4", to: "e2", color: "w", type: "p" }],
+    });
+    expect(undoTransition(afterE4, START_FEN, null)).toMatchObject({
+      pieces: [{ from: "e4", to: "e2", color: "w", type: "p" }],
+    });
+  });
+
+  it("rewinds a capture and castling with every moved piece", () => {
+    let fen = after(START_FEN, "e4");
+    fen = after(fen, "d5");
+    const captured = after(fen, "exd5");
+    expect(undoTransition(captured, fen, { from: "d5", to: "e4" })).toEqual({
+      pieces: [{ from: "d5", to: "e4", color: "w", type: "p" }],
+      distance: 1,
+    });
+
+    let castle = START_FEN;
+    for (const san of ["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5"]) castle = after(castle, san);
+    const castled = after(castle, "O-O");
+    expect(undoTransition(castled, castle, null)).toEqual({
+      pieces: [
+        { from: "g1", to: "e1", color: "w", type: "k" },
+        { from: "f1", to: "h1", color: "w", type: "r" },
+      ],
+      distance: 2,
+    });
+  });
+
+  it("snaps a promotion and ignores multi-ply jumps", () => {
+    const beforePromotion = "8/P7/8/8/8/8/8/K6k w - - 0 1";
+    const promoted = after(beforePromotion, "a8=Q");
+    expect(undoTransition(promoted, beforePromotion, null)).toBeNull();
+    let two = after(START_FEN, "e4");
+    two = after(two, "e5");
+    expect(undoTransition(two, START_FEN, null)).toBeNull();
+    expect(undoTransition(START_FEN, START_FEN, null)).toBeNull();
   });
 });

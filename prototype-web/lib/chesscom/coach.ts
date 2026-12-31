@@ -102,7 +102,9 @@ export function findHangingPiece(
         const value = PIECE_VALUES[piece.type as PieceType];
         const cheapestAttacker = attackers.reduce((min, from) => {
           const attacker = game.get(from);
-          const attackerValue = attacker ? PIECE_VALUES[attacker.type as PieceType] : 10000;
+          // An enemy king cannot win a defended piece.
+          if (!attacker || attacker.type === "k") return min;
+          const attackerValue = PIECE_VALUES[attacker.type as PieceType];
           return Math.min(min, attackerValue);
         }, 10000);
         const exposed = defenders.length === 0 || cheapestAttacker < value;
@@ -180,7 +182,8 @@ function planForMove(ctx: CoachContext): string {
     ? ` Il gagne ${pieceLabel(ctx.captured, opponent)}.`
     : "";
   if (moved === "k") {
-    if (ctx.san === "O-O" || ctx.san === "O-O-O") {
+    const castlingSan = ctx.san.replace(/[+#]$/, "");
+    if (castlingSan === "O-O" || castlingSan === "O-O-O") {
       return "Ce coup met le roi à l'abri et active la tour.";
     }
     return "Ce coup déplace le roi vers une case plus sûre.";

@@ -45,13 +45,15 @@ export function hangingPieces(fen: string, color: Color): HangingPiece[] {
       if (!attackers.length) continue;
       const defenders = game.attackers(square, color);
       const value = PIECE_VALUES[piece.type as PieceType];
-      const cheapest = Math.min(
-        ...attackers.map((attacker) => {
-          const pieceAt = game.get(attacker);
-          return pieceAt ? PIECE_VALUES[pieceAt.type as PieceType] : value;
-        })
-      );
-      if (defenders.length > 0 && cheapest >= value) continue;
+      const cheapest = attackers.reduce<number | null>((min, attacker) => {
+        const pieceAt = game.get(attacker);
+        // An enemy king cannot win a defended piece: ignore it when deciding
+        // whether a cheaper attacker makes the trade profitable.
+        if (!pieceAt || pieceAt.type === "k") return min;
+        const attackerValue = PIECE_VALUES[pieceAt.type as PieceType];
+        return min === null ? attackerValue : Math.min(min, attackerValue);
+      }, null);
+      if (defenders.length > 0 && (cheapest === null || cheapest >= value)) continue;
       out.push({
         square,
         type: piece.type as PieceType,

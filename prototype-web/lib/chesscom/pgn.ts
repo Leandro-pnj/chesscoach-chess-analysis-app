@@ -243,6 +243,20 @@ export function timeControlLabel(timeControl?: string, timeClass?: string): stri
           : `${base} s`;
     return increment > 0 ? `${baseLabel} + ${increment} s` : baseLabel;
   }
-  if (timeControl.startsWith("1/")) return "1 jour/coup";
+  if (timeControl.startsWith("1/")) {
+    const secondsPerMove = Number(timeControl.slice(2));
+    if (Number.isFinite(secondsPerMove) && secondsPerMove > 0) {
+      if (secondsPerMove >= 86400) {
+        const days = Math.round((secondsPerMove / 86400) * 10) / 10;
+        return `${days} jour${days > 1 ? "s" : ""}/coup`;
+      }
+      if (secondsPerMove >= 3600) {
+        const hours = Math.round((secondsPerMove / 3600) * 10) / 10;
+        return `${hours} h/coup`;
+      }
+      return `${Math.round(secondsPerMove / 60)} min/coup`;
+    }
+    return "1 jour/coup";
+  }
   return timeControl;
 }

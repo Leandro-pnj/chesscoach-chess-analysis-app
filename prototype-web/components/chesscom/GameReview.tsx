@@ -20,7 +20,7 @@ import {
   X,
 } from "lucide-react";
 import type { Color } from "../../lib/chess";
-import { formatEvalBadge, moveNumberFor, movePrefixFor } from "../../lib/chesscom/format";
+import { formatAccuracy, formatEvalBadge, moveNumberFor, movePrefixFor } from "../../lib/chesscom/format";
 import { accuracyByPhase } from "../../lib/chesscom/skills";
 import { buildShareText, downloadShareImage } from "../../lib/chesscom/share";
 import { copyText, hasNativeBridge } from "../../lib/platform";
@@ -652,13 +652,13 @@ export default function GameReview({
             <div className="rounded-lg border border-[#28352f] bg-[#0e1512] p-2.5">
               <div className="text-[10px] text-[#7d9187]">Blancs</div>
               <div className="mt-0.5 font-mono text-[12px] font-bold text-[#dbe8e1]">
-                {review.white.accuracy.toFixed(1).replace(".", ",")} %
+                {formatAccuracy(review.white)}
               </div>
             </div>
             <div className="rounded-lg border border-[#28352f] bg-[#0e1512] p-2.5">
               <div className="text-[10px] text-[#7d9187]">Noirs</div>
               <div className="mt-0.5 font-mono text-[12px] font-bold text-[#dbe8e1]">
-                {review.black.accuracy.toFixed(1).replace(".", ",")} %
+                {formatAccuracy(review.black)}
               </div>
             </div>
           </div>

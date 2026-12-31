@@ -17,6 +17,8 @@ import {
 } from "../../lib/engine/classify";
 import {
   CLASSIFICATION_ORDER,
+  formatAccuracy,
+  formatEstimatedElo,
   formatGameDate,
   movePrefixFor,
   timeClassLabel,
@@ -132,9 +134,6 @@ export default function GameSummary({
         )
         .map((move) => move.ply)
     : [];
-  const precision = (value?: number) =>
-    value === undefined ? "—" : `${value.toFixed(1).replace(".", ",")} %`;
-  const ranking = (value?: number) => (value === undefined ? "—" : `${value}`);
 
   return (
     <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_405px]">
@@ -226,8 +225,8 @@ export default function GameSummary({
               </p>
               {review && (
                 <p className="relative mt-1 text-[9.5px] leading-relaxed text-[#68746d]">
-                  Bilan prêt : {precision(whiteStats?.accuracy)} pour les Blancs,{" "}
-                  {precision(blackStats?.accuracy)} pour les Noirs.
+                  Bilan prêt : {formatAccuracy(whiteStats)} pour les Blancs,{" "}
+                  {formatAccuracy(blackStats)} pour les Noirs.
                 </p>
               )}
             </div>
@@ -279,8 +278,8 @@ export default function GameSummary({
 
             <SummaryRow
               label="Précision"
-              white={precision(whiteStats?.accuracy)}
-              black={precision(blackStats?.accuracy)}
+              white={formatAccuracy(whiteStats)}
+              black={formatAccuracy(blackStats)}
               icon={classificationFor("best")}
               strong
             />
@@ -298,8 +297,8 @@ export default function GameSummary({
             })}
             <SummaryRow
               label="Classement de la partie"
-              white={ranking(whiteStats?.estimatedElo)}
-              black={ranking(blackStats?.estimatedElo)}
+              white={formatEstimatedElo(whiteStats)}
+              black={formatEstimatedElo(blackStats)}
               boxed
             />
           </div>

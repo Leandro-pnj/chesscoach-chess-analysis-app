@@ -1,5 +1,5 @@
 import { formatClock } from "./pgn";
-import { movePrefixFor } from "./format";
+import { formatAccuracy, formatEstimatedElo, movePrefixFor } from "./format";
 import type { GameReview, PlayerReviewStats } from "./types";
 import { shareImage } from "../platform";
 
@@ -14,7 +14,7 @@ function resultLabel(review: GameReview): string {
 
 function statsLine(label: string, stats: PlayerReviewStats): string {
   const moves = `${stats.moves} coup${stats.moves > 1 ? "s" : ""}`;
-  return `${label} : ${stats.accuracy.toFixed(1).replace(".", ",")} % de précision · Elo estimé ${stats.estimatedElo} · ${moves}`;
+  return `${label} : ${formatAccuracy(stats)} de précision · Elo estimé ${formatEstimatedElo(stats)} · ${moves}`;
 }
 
 function keyMoves(review: GameReview): string[] {
@@ -61,8 +61,8 @@ function shareRows(review: GameReview): ShareRow[] {
   const count = (stats: PlayerReviewStats, keys: string[]) =>
     keys.reduce((sum, key) => sum + (stats.counts[key as keyof typeof stats.counts] ?? 0), 0);
   return [
-    { label: "Précision", white: `${review.white.accuracy.toFixed(1)} %`, black: `${review.black.accuracy.toFixed(1)} %` },
-    { label: "Elo estimé", white: `${review.white.estimatedElo}`, black: `${review.black.estimatedElo}` },
+    { label: "Précision", white: formatAccuracy(review.white), black: formatAccuracy(review.black) },
+    { label: "Elo estimé", white: formatEstimatedElo(review.white), black: formatEstimatedElo(review.black) },
     { label: "Meilleurs coups", white: `${count(review.white, ["brilliant", "great", "best"])}`, black: `${count(review.black, ["brilliant", "great", "best"])}` },
     { label: "Erreurs", white: `${count(review.white, ["mistake", "blunder"])}`, black: `${count(review.black, ["mistake", "blunder"])}` },
     { label: "Gaffes", white: `${count(review.white, ["blunder"])}`, black: `${count(review.black, ["blunder"])}` },
