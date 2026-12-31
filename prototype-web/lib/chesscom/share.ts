@@ -1,4 +1,5 @@
 import { formatClock } from "./pgn";
+import { movePrefixFor } from "./format";
 import type { GameReview, PlayerReviewStats } from "./types";
 import { shareImage } from "../platform";
 
@@ -23,8 +24,7 @@ function keyMoves(review: GameReview): string[] {
     )
     .slice(0, 6);
   return interesting.map((move) => {
-    const number = Math.ceil(move.ply / 2);
-    const prefix = move.color === "w" ? `${number}.` : `${number}...`;
+    const prefix = movePrefixFor(move);
     return `${prefix} ${move.san} — ${move.classification.label}`;
   });
 }

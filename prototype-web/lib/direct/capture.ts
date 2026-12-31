@@ -100,6 +100,8 @@ export class DirectCapture {
   private unsubscribeFrame: (() => void) | null = null;
   private unsubscribeState: (() => void) | null = null;
   private lastNativeFrameAt = 0;
+  /** Incremented on stop/restart so an old async frame cannot leak into a new session. */
+  private session = 0;
   /** Bumped when the recognition mapping changes, to drop in-flight frames. */
   private visionVersion = 0;
 
@@ -136,15 +138,19 @@ export class DirectCapture {
 
   setTurn(turn: Color): void {
     this.turn = turn;
+    this.visionVersion += 1;
   }
 
   setReferenceFen(fen: string): void {
     this.referenceFen = fen;
+    this.visionVersion += 1;
   }
 
   async start(): Promise<void> {
     if (this.active) return;
     this.active = true;
+    const session = ++this.session;
+    this.visionVersion += 1;
     this.frames = 0;
     this.startedAt = performance.now();
     this.lastNativeFrameAt = 0;
@@ -157,7 +163,7 @@ export class DirectCapture {
     this.native = isIOSNative() && hasNativeBridge();
     if (this.native) {
       this.unsubscribeFrame = onDirectFrame((base64) => {
-        void this.onNativeFrame(base64);
+        void this.onNativeFrame(base64, session);
       });
       this.unsubscribeState = onDirectNativeState((state) => this.onNativeState(state));
       sendDirectStart();
@@ -178,10 +184,10 @@ export class DirectCapture {
         audio: false,
       });
     } catch (error) {
-      this.cleanup();
+      if (session === this.session) this.cleanup();
       throw new Error(describeCaptureError(error));
     }
-    if (!this.active) {
+    if (!this.active || session !== this.session) {
       for (const track of stream.getTracks()) track.stop();
       return;
     }
@@ -195,19 +201,19 @@ export class DirectCapture {
     try {
       await video.play();
     } catch (error) {
-      this.cleanup();
+      if (session === this.session) this.cleanup();
       throw new Error(describeCaptureError(error));
     }
-    if (!this.active) {
+    if (!this.active || session !== this.session) {
       this.cleanup();
       return;
     }
 
     stream.getVideoTracks()[0]?.addEventListener("ended", () => this.finish("stopped"));
     const interval = this.options.intervalMs ?? DEFAULT_INTERVAL;
-    this.timer = window.setInterval(() => void this.tick(), interval);
+    this.timer = window.setInterval(() => void this.tick(session), interval);
     this.options.onState({ active: true, phase: "searching", fps: 0, frames: 0 });
-    void this.tick();
+    void this.tick(session);
   }
 
   /** Stop requested by the UI. Does not notify `onEnded`. */
@@ -236,6 +242,7 @@ export class DirectCapture {
     if (this.timer !== null) window.clearInterval(this.timer);
     this.timer = null;
     this.busy = false;
+    this.session += 1;
     for (const track of this.stream?.getTracks() ?? []) track.stop();
     this.stream = null;
     if (this.video) {
@@ -250,25 +257,25 @@ export class DirectCapture {
     this.native = false;
   }
 
-  private async tick(): Promise<void> {
-    if (!this.active || !this.video || this.busy) return;
+  private async tick(session: number): Promise<void> {
+    if (!this.active || session !== this.session || !this.video || this.busy) return;
     this.busy = true;
     try {
       const image = imageFromVideo(this.video);
-      await this.processImage(image);
+      await this.processImage(image, session);
     } catch (error) {
-      if (this.active) {
+      if (this.active && session === this.session) {
         this.options.onError(
           error instanceof Error ? error.message : "Reconnaissance impossible."
         );
       }
     } finally {
-      this.busy = false;
+      if (session === this.session) this.busy = false;
     }
   }
 
-  private async onNativeFrame(base64: string): Promise<void> {
-    if (!this.active || this.busy) return;
+  private async onNativeFrame(base64: string, session: number): Promise<void> {
+    if (!this.active || session !== this.session || this.busy) return;
     const now = performance.now();
     // The extension already writes at 2 Hz; this guards against bursts while
     // the previous recognition is still running.
@@ -277,16 +284,16 @@ export class DirectCapture {
     this.busy = true;
     try {
       const image = await imageFromUrl(`data:image/jpeg;base64,${base64}`);
-      if (!this.active) return;
-      await this.processImage(image);
+      if (!this.active || session !== this.session) return;
+      await this.processImage(image, session);
     } catch (error) {
-      if (this.active) {
+      if (this.active && session === this.session) {
         this.options.onError(
           error instanceof Error ? error.message : "Image de diffusion illisible."
         );
       }
     } finally {
-      this.busy = false;
+      if (session === this.session) this.busy = false;
     }
   }
 
@@ -302,7 +309,7 @@ export class DirectCapture {
     }
   }
 
-  private async processImage(image: RgbaImage): Promise<void> {
+  private async processImage(image: RgbaImage, session: number): Promise<void> {
     const version = this.visionVersion;
     const result = await recognizePositionAdvanced(image, {
       orientation: this.orientation,
@@ -311,7 +318,7 @@ export class DirectCapture {
       referenceFen: this.referenceFen ?? undefined,
       previousBoard: this.board,
     });
-    if (!this.active || version !== this.visionVersion) return;
+    if (!this.active || session !== this.session || version !== this.visionVersion) return;
     if (result.board) this.board = result.board;
     const changed = Boolean(result.boardFen && result.boardFen !== this.lastFen);
     if (changed) this.lastFen = result.boardFen ?? null;

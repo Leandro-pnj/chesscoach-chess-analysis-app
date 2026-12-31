@@ -235,6 +235,7 @@ export class EngineManager {
   private adaptedCache = new Map<string, RawLine>();
   private classifierBaseCache = new Map<string, FullBase>();
   private classifierEvalCache = new Map<string, number>();
+  private resourceOptions = { threads: 1, hash: 64 };
 
   onStatus(handler: (status: EngineStatus) => void): () => void {
     this.listeners.add(handler);
@@ -275,24 +276,21 @@ export class EngineManager {
           UCI_LimitStrength: false,
           "Skill Level": 20,
           MultiPV: 5,
-          Hash: 64,
-          Threads: 1,
+          ...this.engineResourceOptions(full, 64),
         });
         await limited.start();
         await limited.setOptions({
           UCI_LimitStrength: false,
           "Skill Level": 20,
           MultiPV: 8,
-          Hash: 32,
-          Threads: 1,
+          ...this.engineResourceOptions(limited, 32),
         });
         await classifier.start();
         await classifier.setOptions({
           UCI_LimitStrength: false,
           "Skill Level": 20,
           MultiPV: 5,
-          Hash: 32,
-          Threads: 1,
+          ...this.engineResourceOptions(classifier, 32),
         });
         this.full = full;
         this.limited = limited;
@@ -342,6 +340,55 @@ export class EngineManager {
     this.adaptedCache.clear();
     this.classifierBaseCache.clear();
     this.classifierEvalCache.clear();
+  }
+
+  /**
+   * Apply the user's Threads/Hash preferences to every UCI worker. Options are
+   * stored even before init and are re-applied before each search, so a change
+   * made while the engine is busy is not lost.
+   */
+  setResourceOptions(options: { threads?: number; hash?: number }): void {
+    if (typeof options.threads === "number" && Number.isFinite(options.threads)) {
+      this.resourceOptions.threads = Math.max(1, Math.min(16, Math.round(options.threads)));
+    }
+    if (typeof options.hash === "number" && Number.isFinite(options.hash)) {
+      this.resourceOptions.hash = Math.max(16, Math.min(2048, Math.round(options.hash)));
+    }
+    void this.applyResourceOptions();
+  }
+
+  private engineResourceOptions(
+    engine: UciEngine,
+    defaultHash: number
+  ): Record<string, number> {
+    const options: Record<string, number> = {};
+    if (engine.getOption("Hash")) {
+      options.Hash = this.resourceOptions.hash || defaultHash;
+    }
+    const threadsOption = engine.getOption("Threads");
+    if (threadsOption) {
+      const maxThreads = threadsOption.max ?? 1;
+      options.Threads = Math.max(1, Math.min(this.resourceOptions.threads, maxThreads));
+    }
+    return options;
+  }
+
+  private async applyResourceOptions(): Promise<void> {
+    const workers: Array<[UciEngine | null, number]> = [
+      [this.full, 64],
+      [this.limited, 32],
+      [this.classifier, 32],
+    ];
+    await Promise.all(
+      workers.map(async ([engine, defaultHash]) => {
+        if (!engine || engine.isSearching()) return;
+        try {
+          await engine.setOptions(this.engineResourceOptions(engine, defaultHash));
+        } catch {
+          // An unsupported resource option must not stop the analysis engine.
+        }
+      })
+    );
   }
 
   private enqueueFull<T>(task: () => Promise<T>): Promise<T> {
@@ -422,6 +469,7 @@ export class EngineManager {
         UCI_LimitStrength: false,
         "Skill Level": 20,
         MultiPV: multipv,
+        ...this.engineResourceOptions(engine, 32),
       });
       const result = await engine.analyze({ fen, multipv, depth, movetime });
       return buildBase(fen, result);
@@ -451,6 +499,7 @@ export class EngineManager {
         UCI_LimitStrength: false,
         "Skill Level": 20,
         MultiPV: 1,
+        ...this.engineResourceOptions(engine, 32),
       });
       const result = await engine.analyze({
         fen,
@@ -498,6 +547,7 @@ export class EngineManager {
         UCI_LimitStrength: false,
         "Skill Level": 20,
         MultiPV: multipv,
+        ...this.engineResourceOptions(engine, 64),
       });
       const result = await engine.analyze({
         fen,
@@ -541,6 +591,7 @@ export class EngineManager {
         UCI_LimitStrength: false,
         "Skill Level": 20,
         MultiPV: 1,
+        ...this.engineResourceOptions(engine, 64),
       });
       const result = await engine.analyze({
         fen,
@@ -576,11 +627,13 @@ export class EngineManager {
     if (cached) return cached;
 
     const candidates = await this.enqueueLimited(async () => {
+      const resource = this.engineResourceOptions(engine, 32);
       if (plan.mode === "low") {
         await engine.setOptions({
           UCI_LimitStrength: false,
           "Skill Level": 0,
           MultiPV: 8,
+          ...resource,
         });
         const result = await engine.analyze({
           fen,
@@ -599,12 +652,14 @@ export class EngineManager {
           UCI_Elo: plan.uciElo ?? plan.requestedElo,
           "Skill Level": 20,
           MultiPV: 8,
+          ...resource,
         });
       } else {
         await engine.setOptions({
           UCI_LimitStrength: false,
           "Skill Level": 20,
           MultiPV: 8,
+          ...resource,
         });
       }
       const result = await engine.analyze({
@@ -965,11 +1020,13 @@ export class EngineManager {
     if (!this.limited) throw new Error("Moteur bridé indisponible.");
     const engine = this.limited;
     const result = await this.enqueueLimited(async () => {
+      const resource = this.engineResourceOptions(engine, 32);
       if (plan.mode === "low") {
         await engine.setOptions({
           UCI_LimitStrength: false,
           "Skill Level": 0,
           MultiPV: 8,
+          ...resource,
         });
         return engine.analyze({
           fen: safeFen,
@@ -984,12 +1041,14 @@ export class EngineManager {
           UCI_Elo: plan.uciElo ?? plan.requestedElo,
           "Skill Level": 20,
           MultiPV: 8,
+          ...resource,
         });
       } else {
         await engine.setOptions({
           UCI_LimitStrength: false,
           "Skill Level": 20,
           MultiPV: 8,
+          ...resource,
         });
       }
       return engine.analyze({
@@ -1039,6 +1098,7 @@ export class EngineManager {
         UCI_LimitStrength: false,
         "Skill Level": 20,
         MultiPV: 1,
+        ...this.engineResourceOptions(engine, 64),
       });
       return engine.analyze({
         fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",

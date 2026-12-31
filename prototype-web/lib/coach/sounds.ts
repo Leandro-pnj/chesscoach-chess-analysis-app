@@ -117,3 +117,15 @@ export function playCoachSound(name: CoachSoundName): void {
     /* audio failures must never break the game */
   }
 }
+
+/** Short confirmation chime for the « Son du moteur » preference. */
+export function playEngineAnalysisSound(): void {
+  const ctx = audioContext();
+  if (!ctx) return;
+  try {
+    tone(ctx, { freq: 660, type: "sine", dur: 0.1, gain: 0.05 });
+    tone(ctx, { freq: 880, type: "sine", at: 0.11, dur: 0.12, gain: 0.04 });
+  } catch {
+    /* audio failures must never break the analysis */
+  }
+}

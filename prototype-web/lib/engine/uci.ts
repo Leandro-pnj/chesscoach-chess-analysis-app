@@ -235,8 +235,8 @@ export class UciEngine {
       const uciOk = this.waitFor((line) => line === "uciok", STARTUP_TIMEOUT_MS, "uciok");
       this.transport.send("uci");
       await uciOk;
-      this.initialized = true;
       await this.isReady();
+      this.initialized = true;
     })();
     try {
       await this.readyPromise;

@@ -364,6 +364,9 @@ export default function FreePlayExercise({
   const resign = () => {
     if (phase !== "playing") return;
     botTokenRef.current += 1;
+    hintTokenRef.current += 1;
+    setHintLoading(false);
+    setHint(null);
     setPhase("over");
     setResult({ winner: other(userColor), reason: "Abandon" });
     setMessage({

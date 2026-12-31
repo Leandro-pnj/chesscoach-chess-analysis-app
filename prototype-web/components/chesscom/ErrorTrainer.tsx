@@ -16,6 +16,7 @@ import {
 import { legalTargets, moveFromFen, type Color } from "../../lib/chess";
 import { resetErrorReviewStore } from "../../lib/chesscom/errorReview";
 import type { ErrorItem } from "../../lib/chesscom/errorReview";
+import { movePrefixFor } from "../../lib/chesscom/format";
 import { DEMO_INIT_DELAY_MS, replayTiming } from "../../lib/chesscom/trainer";
 
 import ChessBoard from "../ChessBoard";
@@ -687,8 +688,8 @@ export default function ErrorTrainer({
               {browsing && browsePly === 0
                 ? "position initiale"
                 : browsing && browseMove
-                  ? `${Math.ceil(browseMove.ply / 2)}${browseMove.color === "w" ? "." : "..."} ${browseMove.san}`
-                  : `${Math.ceil(currentError.ply / 2)}${currentError.color === "w" ? "." : "..."} ${currentError.san}`}
+                  ? `${movePrefixFor(browseMove)} ${browseMove.san}`
+                  : `${movePrefixFor(currentError)} ${currentError.san}`}
             </span>
           </div>
 
@@ -952,10 +953,8 @@ export default function ErrorTrainer({
 
           <div className="mt-2.5 overflow-hidden rounded-md border border-[#28342e] bg-[#0e1412]">
             <div ref={listRef} className="scroll-thin max-h-[214px] overflow-y-auto py-0.5">
-              {allMoves.map((mv, idx) => {
-                const moveNum = Math.floor(idx / 2) + 1;
-                const isBlack = idx % 2 === 1;
-                const numStr = isBlack ? `${moveNum}…` : `${moveNum}.`;
+              {allMoves.map((mv) => {
+                const numStr = movePrefixFor(mv);
                 const isErrorMove = mv.ply === currentError.ply;
                 const isSelected = browsePly === mv.ply;
                 const moveBadge = classificationFor(mv.classification.key);

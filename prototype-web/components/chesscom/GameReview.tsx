@@ -20,7 +20,7 @@ import {
   X,
 } from "lucide-react";
 import type { Color } from "../../lib/chess";
-import { formatEvalBadge } from "../../lib/chesscom/format";
+import { formatEvalBadge, moveNumberFor, movePrefixFor } from "../../lib/chesscom/format";
 import { accuracyByPhase } from "../../lib/chesscom/skills";
 import { buildShareText, downloadShareImage } from "../../lib/chesscom/share";
 import { copyText, hasNativeBridge } from "../../lib/platform";
@@ -137,16 +137,19 @@ export default function GameReview({
   );
   const rows = useMemo(() => {
     const result: Array<{ number: number; white?: ReviewedMove; black?: ReviewedMove }> = [];
-    for (let index = 0; index < moves.length; index += 2) {
-      result.push({
-        number: index / 2 + 1,
-        white: moves[index],
-        black: moves[index + 1],
-      });
+    for (const move of moves) {
+      const number = moveNumberFor(move);
+      let row = result.find((entry) => entry.number === number);
+      if (!row) {
+        row = { number };
+        result.push(row);
+      }
+      if (move.color === "w") row.white = move;
+      else row.black = move;
     }
-    return result;
+    return result.sort((a, b) => a.number - b.number);
   }, [moves]);
-  const currentRow = ply > 0 ? Math.ceil(ply / 2) : 0;
+  const currentRow = current ? moveNumberFor(current) : 0;
   const phases = useMemo(() => accuracyByPhase(review), [review]);
   const shareText = useMemo(() => buildShareText(review), [review]);
 
@@ -356,7 +359,7 @@ export default function GameReview({
               </span>
               {current && (
                 <span className="ml-auto font-mono text-[#9fb0a7]">
-                  {Math.ceil(current.ply / 2)}{current.color === "w" ? "." : "..."} {current.san}
+                  {movePrefixFor(current)} {current.san}
                 </span>
               )}
             </div>
@@ -586,7 +589,7 @@ export default function GameReview({
                   if (value <= 0) return "Position initiale";
                   const move = moves[value - 1];
                   if (!move) return `Coup ${Math.ceil(value / 2)}`;
-                  return `${Math.ceil(move.ply / 2)}${move.color === "w" ? "." : "..."} ${move.san}`;
+                  return `${movePrefixFor(move)} ${move.san}`;
                 }}
                 height={58}
               />

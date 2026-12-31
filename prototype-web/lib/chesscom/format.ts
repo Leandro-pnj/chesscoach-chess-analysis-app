@@ -19,7 +19,7 @@ export const CLASSIFICATION_ORDER: ClassificationKey[] = [
 /** `+0.27`, `−1.42`, `M3`, `−M2` or `#`. */
 export function formatEvalBadge(cp: number, mate?: number): string {
   if (mate !== undefined) {
-    if (mate === 0) return "#";
+    if (mate === 0) return cp >= 0 ? "#" : "−#";
     return mate > 0 ? `M${Math.abs(mate)}` : `−M${Math.abs(mate)}`;
   }
   if (Math.abs(cp) >= 90_000) return cp > 0 ? "#" : "−#";
@@ -80,4 +80,27 @@ export function resultForUser(game: ChessComGame, userColor: Color): UserResult 
 export function moveNumberPrefix(ply: number, color: Color): string {
   const number = Math.ceil(ply / 2);
   return color === "w" ? `${number}.` : `${number}...`;
+}
+
+/**
+ * Full-move number of a reviewed move. A game can start from a custom FEN
+ * with Black to move (or a non-1 fullmove counter), so the ply index alone is
+ * not enough to label the move.
+ */
+export function moveNumberFor(move: {
+  fenBefore: string;
+  ply: number;
+  color: Color;
+}): number {
+  const fullmove = Number(move.fenBefore.split(" ")[5]);
+  return Number.isFinite(fullmove) && fullmove > 0 ? fullmove : Math.ceil(move.ply / 2);
+}
+
+/** `1.` / `1...` prefix derived from the move's real FEN. */
+export function movePrefixFor(move: {
+  fenBefore: string;
+  ply: number;
+  color: Color;
+}): string {
+  return `${moveNumberFor(move)}${move.color === "w" ? "." : "..."}`;
 }

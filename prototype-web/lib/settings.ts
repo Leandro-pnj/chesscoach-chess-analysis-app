@@ -74,6 +74,22 @@ function clampDepth(value: unknown, fallback: number): number {
   return Math.max(6, Math.min(40, Math.round(numeric)));
 }
 
+function clampNumber(
+  value: unknown,
+  min: number,
+  max: number,
+  fallback: number,
+  round = false
+): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  const numeric = round ? Math.round(value) : value;
+  return Math.max(min, Math.min(max, numeric));
+}
+
+function booleanOr(value: unknown, fallback: boolean): boolean {
+  return typeof value === "boolean" ? value : fallback;
+}
+
 function normalizeErrorClassifications(value: unknown): string[] {
   if (!Array.isArray(value)) return [...ERROR_CLASSIFICATION_KEYS];
   const keys = new Set<string>();
@@ -101,21 +117,33 @@ export function normalizeSettings(input: Partial<AppSettings>): AppSettings {
       input.adaptedDepth ?? (legacyDepth === undefined ? undefined : legacyDepth * 0.7),
       DEFAULT_SETTINGS.adaptedDepth
     ),
-    timeLimit: Math.max(0.2, Math.min(20, merged.timeLimit)),
-    threads: Math.max(1, Math.min(16, Math.round(merged.threads))),
-    hash: Math.max(16, Math.min(2048, Math.round(merged.hash))),
-    multipv: Math.max(5, Math.min(10, Math.round(merged.multipv))),
+    timeLimit: clampNumber(merged.timeLimit, 0.2, 20, DEFAULT_SETTINGS.timeLimit),
+    threads: clampNumber(merged.threads, 1, 16, DEFAULT_SETTINGS.threads, true),
+    hash: clampNumber(merged.hash, 16, 2048, DEFAULT_SETTINGS.hash, true),
+    multipv: clampNumber(merged.multipv, 5, 10, DEFAULT_SETTINGS.multipv, true),
     userElo: clampElo(merged.userElo),
     userColor: input.userColor === "b" ? "b" : "w",
-    showArrows: Boolean(merged.showArrows),
-    showCoordinates: Boolean(merged.showCoordinates),
-    animations: Boolean(merged.animations),
-    engineSound: Boolean(merged.engineSound),
-    autoAnalyze: Boolean(merged.autoAnalyze),
-    keepLogs: Boolean(merged.keepLogs),
-    errorReplayDuration: Math.max(1, Math.min(10, Math.round(merged.errorReplayDuration))),
+    showArrows: booleanOr(merged.showArrows, DEFAULT_SETTINGS.showArrows),
+    showCoordinates: booleanOr(merged.showCoordinates, DEFAULT_SETTINGS.showCoordinates),
+    animations: booleanOr(merged.animations, DEFAULT_SETTINGS.animations),
+    engineSound: booleanOr(merged.engineSound, DEFAULT_SETTINGS.engineSound),
+    autoAnalyze: booleanOr(merged.autoAnalyze, DEFAULT_SETTINGS.autoAnalyze),
+    keepLogs: booleanOr(merged.keepLogs, DEFAULT_SETTINGS.keepLogs),
+    errorReplayDuration: clampNumber(
+      merged.errorReplayDuration,
+      1,
+      10,
+      DEFAULT_SETTINGS.errorReplayDuration,
+      true
+    ),
     errorClassifications: normalizeErrorClassifications(merged.errorClassifications),
-    errorGameCount: Math.max(1, Math.min(50, Math.round(merged.errorGameCount))),
+    errorGameCount: clampNumber(
+      merged.errorGameCount,
+      1,
+      50,
+      DEFAULT_SETTINGS.errorGameCount,
+      true
+    ),
   };
 }
 

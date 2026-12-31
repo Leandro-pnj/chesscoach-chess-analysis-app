@@ -257,11 +257,12 @@ export function materialBalance(game: Chess): number {
  * mate collapses into `#`.
  */
 export function formatEval(cp: number, withSign = true, mate?: number): string {
-  if (mate !== undefined && mate !== 0) {
+  if (mate !== undefined) {
+    if (mate === 0) return cp >= 0 ? "#" : "−#";
     const distance = Math.min(1000, Math.abs(mate));
     return mate > 0 ? `M${distance}` : `−M${distance}`;
   }
-  if (cp >= 9000 || mate === 0) return "#";
+  if (cp >= 9000) return "#";
   if (cp <= -9000) return "−#";
   const value = cp / 100;
   const rounded = Math.abs(value) >= 10 ? value.toFixed(1) : value.toFixed(2);

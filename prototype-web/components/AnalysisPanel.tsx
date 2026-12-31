@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Activity,
   ArrowUpRight,
@@ -292,6 +292,10 @@ export default function AnalysisPanel({
 }: AnalysisPanelProps) {
   const [hoveredMove, setHoveredMove] = useState<MoveHint | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  useEffect(() => {
+    // A hovered row from the previous position must not keep its PV on screen.
+    setHoveredMove(null);
+  }, [analysis?.fen]);
   const range = analysis?.uciRange ?? engineStatus.range;
   // A single Elo drives both the classification and the limited engine.
   const requestedElo = settings.userElo;

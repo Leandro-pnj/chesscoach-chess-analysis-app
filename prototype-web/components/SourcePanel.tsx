@@ -85,6 +85,8 @@ export default function SourcePanel({
   const [visionError, setVisionError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const previewRef = useRef<HTMLVideoElement>(null);
+  /** Ignore a slow recognition result when a newer image or mapping was requested. */
+  const visionRequestRef = useRef(0);
 
   // The iOS shell falls back to the rear camera because WKWebView cannot
   // capture another app's screen. Show what the recognizer sees.
@@ -105,6 +107,7 @@ export default function SourcePanel({
   }, []);
 
   const runRecognition = async (image: RgbaImage, name: string) => {
+    const request = ++visionRequestRef.current;
     setVisionRunning(true);
     setVisionError(null);
     try {
@@ -116,17 +119,21 @@ export default function SourcePanel({
         turn: recognitionTurn,
         referenceFen: currentFen,
       });
+      if (request !== visionRequestRef.current) return null;
       setVisionResult(result);
       if (!result.ok) setVisionError(result.error ?? "Position non reconnue.");
       return result;
     } catch (error) {
+      if (request !== visionRequestRef.current) return null;
       const message = error instanceof Error ? error.message : "Reconnaissance impossible.";
       setVisionResult(null);
       setVisionError(message);
       return null;
     } finally {
-      setVisionRunning(false);
-      setPhotoName(name);
+      if (request === visionRequestRef.current) {
+        setVisionRunning(false);
+        setPhotoName(name);
+      }
     }
   };
 
@@ -141,6 +148,8 @@ export default function SourcePanel({
       setPhotoDataUrl(loaded.dataUrl);
       setPhotoImage(loaded.image);
       setPhotoName(file.name || "capture.png");
+      setVisionResult(null);
+      setVisionError(null);
       setVisionOpen(true);
       await runRecognition(loaded.image, file.name || "capture.png");
     } catch (error) {
@@ -327,7 +336,12 @@ export default function SourcePanel({
               type="file"
               accept="image/png,image/jpeg,image/webp"
               className="hidden"
-              onChange={(event) => void loadPhoto(event.target.files?.[0])}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                // Allow selecting the same file again after editing it.
+                event.target.value = "";
+                void loadPhoto(file);
+              }}
             />
           </div>
         )}

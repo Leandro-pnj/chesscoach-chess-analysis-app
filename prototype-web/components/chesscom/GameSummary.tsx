@@ -18,6 +18,7 @@ import {
 import {
   CLASSIFICATION_ORDER,
   formatGameDate,
+  movePrefixFor,
   timeClassLabel,
 } from "../../lib/chesscom/format";
 import type {
@@ -244,7 +245,7 @@ export default function GameSummary({
                       if (ply <= 0) return "Position initiale";
                       const move = review.moves[ply - 1];
                       if (!move) return `Coup ${Math.ceil(ply / 2)}`;
-                      return `${Math.ceil(move.ply / 2)}${move.color === "w" ? "." : "..."} ${move.san}`;
+                      return `${movePrefixFor(move)} ${move.san}`;
                     }
                   : undefined
               }

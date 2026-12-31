@@ -64,6 +64,7 @@ describe("formatEval", () => {
 
   it("treats mate 0 (mate delivered) as a finished game", () => {
     expect(formatEval(100_000, true, 0)).toBe("#");
+    expect(formatEval(-100_000, true, 0)).toBe("−#");
   });
 });
 
@@ -95,6 +96,7 @@ describe("formatEvalBadge", () => {
     expect(formatEvalBadge(99_000, 3)).toBe("M3");
     expect(formatEvalBadge(-99_000, -2)).toBe("−M2");
     expect(formatEvalBadge(100_000, 0)).toBe("#");
+    expect(formatEvalBadge(-100_000, 0)).toBe("−#");
   });
 
   it("agrees with formatEval for the same inputs", () => {

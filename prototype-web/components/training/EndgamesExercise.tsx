@@ -145,6 +145,7 @@ export default function EndgamesExercise({
     setBoardFen(result.fen);
     setLastMove({ from: result.from ?? from, to: result.to ?? to });
     setHint(null);
+    setHintLoading(false);
     setMoveCount((current) => current + 1);
 
     const terminal = terminalPosition(result.fen);

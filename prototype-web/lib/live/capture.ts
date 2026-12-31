@@ -43,6 +43,10 @@ export class LiveCapture {
   private referenceFen: string | null;
   private options: LiveCaptureOptions;
   private busy = false;
+  private running = false;
+  private starting = false;
+  /** Incremented on stop/restart so an old async frame cannot leak into a new session. */
+  private session = 0;
   /** Bumped when the recognition mapping changes, to drop in-flight frames. */
   private visionVersion = 0;
 
@@ -55,7 +59,7 @@ export class LiveCapture {
   }
 
   get active(): boolean {
-    return this.stream !== null;
+    return this.running || this.starting;
   }
 
   /** Exposed so the iOS UI can show the rear-camera preview. */
@@ -79,67 +83,111 @@ export class LiveCapture {
 
   setTurn(turn: Color): void {
     this.turn = turn;
+    this.visionVersion += 1;
   }
 
   setReferenceFen(fen: string): void {
     this.referenceFen = fen;
+    this.visionVersion += 1;
+  }
+
+  private cleanup(): void {
+    if (this.timer !== null) window.clearInterval(this.timer);
+    this.timer = null;
+    this.busy = false;
+    this.running = false;
+    this.starting = false;
+    this.session += 1;
+    for (const track of this.stream?.getTracks() ?? []) track.stop();
+    this.stream = null;
+    if (this.video) {
+      this.video.srcObject = null;
+      this.video = null;
+    }
   }
 
   async start(): Promise<void> {
     if (this.active) return;
+    this.starting = true;
+    const session = ++this.session;
+    this.visionVersion += 1;
     const useCamera = isIOSNative();
-    let stream: MediaStream;
-    if (useCamera) {
-      // iOS never exposes getDisplayMedia to third-party apps: a broadcast
-      // extension would be required to capture another app. The validated
-      // offline recognizer is therefore fed by the rear camera instead.
-      if (!navigator.mediaDevices?.getUserMedia) {
-        throw new Error("La caméra n'est pas disponible dans cette application.");
+    let stream: MediaStream | null = null;
+    try {
+      if (useCamera) {
+        // iOS never exposes getDisplayMedia to third-party apps: a broadcast
+        // extension would be required to capture another app. The validated
+        // offline recognizer is therefore fed by the rear camera instead.
+        if (!navigator.mediaDevices?.getUserMedia) {
+          throw new Error("La caméra n'est pas disponible dans cette application.");
+        }
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+            frameRate: { ideal: 30, max: 30 },
+          },
+          audio: false,
+        });
+      } else {
+        if (!navigator.mediaDevices?.getDisplayMedia) {
+          throw new Error("La capture d'écran n'est pas disponible dans ce navigateur.");
+        }
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: { frameRate: 2 },
+          audio: false,
+        });
       }
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: "environment" },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 },
-          frameRate: { ideal: 30, max: 30 },
-        },
-        audio: false,
-      });
-    } else {
-      if (!navigator.mediaDevices?.getDisplayMedia) {
-        throw new Error("La capture d'écran n'est pas disponible dans ce navigateur.");
+      if (!stream) {
+        this.cleanup();
+        return;
       }
-      stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: 2 },
-        audio: false,
-      });
+      if (!this.starting || session !== this.session) {
+        for (const track of stream.getTracks()) track.stop();
+        return;
+      }
+      this.stream = stream;
+      const video = document.createElement("video");
+      video.muted = true;
+      video.playsInline = true;
+      video.srcObject = stream;
+      await video.play();
+      if (!this.starting || session !== this.session) {
+        video.srcObject = null;
+        for (const track of stream.getTracks()) track.stop();
+        return;
+      }
+      this.video = video;
+      this.running = true;
+      this.starting = false;
+      this.frames = 0;
+      this.startedAt = performance.now();
+      this.board = null;
+      this.lastFen = null;
+      this.busy = false;
+      warmUpVisionModel();
+      stream.getVideoTracks()[0]?.addEventListener("ended", () => this.stop());
+      const interval = this.options.intervalMs ?? 500;
+      this.timer = window.setInterval(() => void this.tick(), interval);
+      this.options.onState({ active: true, fps: 1000 / interval });
+      void this.tick();
+    } catch (error) {
+      if (session === this.session) this.cleanup();
+      if (stream) {
+        for (const track of stream.getTracks()) track.stop();
+      }
+      throw error;
     }
-    this.stream = stream;
-    const video = document.createElement("video");
-    video.muted = true;
-    video.playsInline = true;
-    video.srcObject = stream;
-    await video.play();
-    this.video = video;
-    this.frames = 0;
-    this.startedAt = performance.now();
-    this.board = null;
-    this.lastFen = null;
-    this.busy = false;
-    warmUpVisionModel();
-    stream.getVideoTracks()[0]?.addEventListener("ended", () => this.stop());
-    const interval = this.options.intervalMs ?? 500;
-    this.timer = window.setInterval(() => this.tick(), interval);
-    this.options.onState({ active: true, fps: 1000 / interval });
-    this.tick();
   }
 
   private async tick(): Promise<void> {
-    if (!this.video || !this.stream || this.busy) return;
+    if (!this.running || !this.video || !this.stream || this.busy) return;
+    const session = this.session;
+    const version = this.visionVersion;
     this.busy = true;
     try {
       const image = imageFromVideo(this.video);
-      const version = this.visionVersion;
       const result = await recognizePositionAdvanced(image, {
         orientation: this.orientation,
         autoOrientation: this.autoOrientation,
@@ -147,9 +195,9 @@ export class LiveCapture {
         referenceFen: this.referenceFen ?? undefined,
         previousBoard: this.board,
       });
-      // An orientation change or a stop while the scan was running makes
-      // this frame obsolete: the next tick uses the new mapping.
-      if (!this.stream || version !== this.visionVersion) return;
+      // A stop, a restart, or an orientation/reference change while the scan
+      // was running makes this frame obsolete.
+      if (!this.running || session !== this.session || version !== this.visionVersion) return;
       if (result.board) this.board = result.board;
       const changed = Boolean(result.boardFen && result.boardFen !== this.lastFen);
       if (changed) this.lastFen = result.boardFen ?? null;
@@ -160,22 +208,17 @@ export class LiveCapture {
       }
       this.options.onFrame({ result, boardFen: result.boardFen ?? null, changed, timestamp: Date.now() });
     } catch (error) {
-      this.options.onError(error instanceof Error ? error.message : "Erreur de capture");
+      if (this.running && session === this.session) {
+        this.options.onError(error instanceof Error ? error.message : "Erreur de capture");
+      }
     } finally {
-      this.busy = false;
+      if (session === this.session) this.busy = false;
     }
   }
 
   stop(): void {
-    if (this.timer !== null) window.clearInterval(this.timer);
-    this.timer = null;
-    this.busy = false;
-    for (const track of this.stream?.getTracks() ?? []) track.stop();
-    this.stream = null;
-    if (this.video) {
-      this.video.srcObject = null;
-      this.video = null;
-    }
-    this.options.onState({ active: false, fps: 0 });
+    const wasActive = this.active;
+    this.cleanup();
+    if (wasActive) this.options.onState({ active: false, fps: 0 });
   }
 }

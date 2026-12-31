@@ -72,6 +72,27 @@ describe("settings normalization", () => {
     expect(normalized).not.toHaveProperty("calibration");
   });
 
+  it("falls back to defaults for null or non-finite stored values", () => {
+    const normalized = normalizeSettings({
+      timeLimit: null,
+      threads: "many",
+      hash: null,
+      multipv: null,
+      autoAnalyze: null,
+      showArrows: null,
+      errorReplayDuration: null,
+      errorGameCount: Number.NaN,
+    } as unknown as Partial<AppSettings>);
+    expect(normalized.timeLimit).toBe(DEFAULT_SETTINGS.timeLimit);
+    expect(normalized.threads).toBe(DEFAULT_SETTINGS.threads);
+    expect(normalized.hash).toBe(DEFAULT_SETTINGS.hash);
+    expect(normalized.multipv).toBe(DEFAULT_SETTINGS.multipv);
+    expect(normalized.autoAnalyze).toBe(DEFAULT_SETTINGS.autoAnalyze);
+    expect(normalized.showArrows).toBe(DEFAULT_SETTINGS.showArrows);
+    expect(normalized.errorReplayDuration).toBe(DEFAULT_SETTINGS.errorReplayDuration);
+    expect(normalized.errorGameCount).toBe(DEFAULT_SETTINGS.errorGameCount);
+  });
+
   it("keeps the three error types the trainer can replay", () => {
     expect(DEFAULT_SETTINGS.errorClassifications).toEqual(["BLUNDER", "MISTAKE", "MISSED"]);
     expect(

@@ -23,6 +23,7 @@ import {
   timeControlLabel,
   userColorForGame,
 } from "../lib/chesscom/pgn";
+import { moveNumberFor, movePrefixFor } from "../lib/chesscom/format";
 import { accuracyByPhase } from "../lib/chesscom/skills";
 import { buildShareText } from "../lib/chesscom/share";
 import type {
@@ -186,6 +187,14 @@ describe("Chess.com PGN", () => {
 1. d4 {[%clk 0:03:00]} 1... Nf6 {[%clk 0:03:00]} 2. Bg5 {[%clk 0:02:58.7]} 2... Ne4 {[%clk 0:02:59.1]} 3. Bf4 {[%clk 0:02:57.9]} 3... d5 {[%clk 0:02:58.8]} 1-0`;
     expect(gameMoveCount(makeGame({ pgn }))).toBe(3);
     expect(gameMoveCount(makeGame({ pgn: "" }))).toBe(0);
+  });
+
+  it("numbers reviewed moves from the real FEN, including Black-to-move starts", () => {
+    const customStart = "4k3/8/8/8/8/8/8/4K3 b - - 0 7";
+    const move = { fenBefore: customStart, ply: 1, color: "b" as const };
+    expect(moveNumberFor(move)).toBe(7);
+    expect(movePrefixFor(move)).toBe("7...");
+    expect(moveNumberFor({ fenBefore: START_FEN, ply: 1, color: "w" })).toBe(1);
   });
 });
 
@@ -547,6 +556,39 @@ function makeReview(overrides: Partial<GameReview> = {}): GameReview {
     ...overrides,
   };
 }
+
+describe("Chess.com API rate limiting", () => {
+  it("serializes concurrent requests instead of firing them together", async () => {
+    const times: number[] = [];
+    const fetchImpl = vi.fn(async () => {
+      times.push(Date.now());
+      return jsonResponse({ username: "alice" });
+    });
+    const client = new ChessComClient({
+      gapMs: 30,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    await Promise.all([client.getPlayer("alice"), client.getPlayer("bob")]);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(times[1] - times[0]).toBeGreaterThanOrEqual(20);
+  });
+
+  it("aborts while waiting for its rate-limit slot without calling fetch", async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({ username: "alice" }));
+    const client = new ChessComClient({
+      gapMs: 50,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    await client.getPlayer("alice");
+    const controller = new AbortController();
+    const pending = client.getPlayer("bob", controller.signal);
+    setTimeout(() => controller.abort(), 5);
+    await expect(pending).rejects.toMatchObject({ code: "aborted" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    await client.getPlayer("carol");
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe("Chess.com share text and skills", () => {
   it("builds a readable summary", () => {

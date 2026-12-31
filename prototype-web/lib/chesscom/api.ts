@@ -212,6 +212,8 @@ export class ChessComClient {
   private readonly gapMs: number;
   private readonly timeoutMs: number;
   private lastRequestAt = 0;
+  /** Serializes the rate-limit slots so concurrent requests cannot all pass at once. */
+  private slotQueue: Promise<void> = Promise.resolve();
 
   constructor(options: ChessComClientOptions = {}) {
     this.fetchImpl = options.fetchImpl ?? ((...args) => fetch(...args));
@@ -220,23 +222,61 @@ export class ChessComClient {
     this.timeoutMs = Math.max(1000, options.timeoutMs ?? 15000);
   }
 
-  private async waitForSlot(): Promise<void> {
+  private async waitForSlot(signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) throw new ChessComError("aborted", "Requête annulée.");
     if (this.gapMs <= 0) return;
-    const elapsed = Date.now() - this.lastRequestAt;
-    const delay = this.gapMs - elapsed;
-    if (delay > 0) {
-      await new Promise((resolve) => setTimeout(resolve, delay));
+    const previous = this.slotQueue;
+    let release: () => void = () => undefined;
+    this.slotQueue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    try {
+      await previous;
+      if (signal?.aborted) throw new ChessComError("aborted", "Requête annulée.");
+      const elapsed = Date.now() - this.lastRequestAt;
+      const delay = this.gapMs - elapsed;
+      if (delay > 0) {
+        await new Promise<void>((resolve, reject) => {
+          let settled = false;
+          let timer: ReturnType<typeof setTimeout> | null = null;
+          let onAbort: () => void = () => undefined;
+          const detach = () => {
+            if (timer) clearTimeout(timer);
+            signal?.removeEventListener("abort", onAbort);
+          };
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            detach();
+            resolve();
+          };
+          onAbort = () => {
+            if (settled) return;
+            settled = true;
+            detach();
+            reject(new ChessComError("aborted", "Requête annulée."));
+          };
+          timer = setTimeout(finish, delay);
+          signal?.addEventListener("abort", onAbort, { once: true });
+          if (signal?.aborted) onAbort();
+        });
+      }
+      if (signal?.aborted) throw new ChessComError("aborted", "Requête annulée.");
+      this.lastRequestAt = Date.now();
+    } finally {
+      release();
     }
-    this.lastRequestAt = Date.now();
   }
 
   private async request<T>(url: string, signal?: AbortSignal): Promise<T> {
     if (signal?.aborted) throw new ChessComError("aborted", "Requête annulée.");
-    await this.waitForSlot();
+    await this.waitForSlot(signal);
+    if (signal?.aborted) throw new ChessComError("aborted", "Requête annulée.");
     const controller = new AbortController();
     let timedOut = false;
     const onAbort = () => controller.abort();
     signal?.addEventListener("abort", onAbort);
+    if (signal?.aborted) controller.abort();
     const timer = setTimeout(() => {
       timedOut = true;
       controller.abort();

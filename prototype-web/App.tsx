@@ -35,6 +35,7 @@ import {
 import { loadGames, saveGames, type ImportedGame } from "./lib/data";
 import { loadSettings, saveSettings, type AppSettings } from "./lib/settings";
 import { scrollMainToTop } from "./lib/scroll";
+import { playEngineAnalysisSound } from "./lib/coach/sounds";
 import { samePlacement, TRAINING_KEY, type GameInfo } from "./lib/game";
 import {
   INITIAL_STABILIZER,
@@ -183,6 +184,18 @@ export default function App() {
   const livePreviousRef = useRef<SessionSnapshot | null>(null);
   const directPreviousRef = useRef<SessionSnapshot | null>(null);
 
+  /**
+   * Keep the refs in sync immediately: recognition can deliver another frame
+   * before React has rendered the previous state update. Without this, the
+   * next frame would read a stale FEN/history and could replay or wipe a move.
+   */
+  const commitHistory = (nextHistory: HistoryEntry[], nextIndex: number) => {
+    historyRef.current = nextHistory;
+    historyIndexRef.current = nextIndex;
+    setHistory(nextHistory);
+    setHistoryIndex(nextIndex);
+  };
+
   const notify = useCallback((message: string, tone: "success" | "error" | "info" = "success") => {
     setToast({ message, tone });
     if (tone === "error") console.warn("[ChessCoach] " + message);
@@ -209,6 +222,12 @@ export default function App() {
     };
   }, []);
   useEffect(() => saveSettings(settings), [settings]);
+  useEffect(() => {
+    EngineManager.get().setResourceOptions({
+      threads: settings.threads,
+      hash: settings.hash,
+    });
+  }, [settings.threads, settings.hash]);
   useEffect(() => {
     scrollMainToTop();
   }, [view]);
@@ -363,6 +382,7 @@ export default function App() {
         if (token !== analysisToken.current) return;
         setAnalysis(next);
         setProgress(100);
+        if (settingsRef.current.engineSound) playEngineAnalysisSound();
       } catch (error) {
         if (error instanceof CancelledError || token !== analysisToken.current) return;
         const message = error instanceof Error ? error.message : "Analyse impossible.";
@@ -391,9 +411,10 @@ export default function App() {
   // Automatic analysis: after every position change and after every setting
   // change that affects the search. Live capture always forces it, as required.
   useEffect(() => {
-    if (!settings.autoAnalyze && !liveForceRef.current) return;
-    liveForceRef.current = false;
+    const forced = liveForceRef.current;
+    if (!settings.autoAnalyze && !forced) return;
     const timer = window.setTimeout(() => {
+      liveForceRef.current = false;
       void runAnalysis(currentFen);
     }, 220);
     return () => window.clearTimeout(timer);
@@ -527,6 +548,7 @@ export default function App() {
   const navigateHistory = (index: number) => {
     clearMoveFeedback();
     const safeIndex = Math.max(0, Math.min(history.length - 1, index));
+    historyIndexRef.current = safeIndex;
     setHistoryIndex(safeIndex);
     setSelectedSquare(null);
   };
@@ -566,8 +588,7 @@ export default function App() {
         color: move.color,
       },
     ];
-    setHistory(nextHistory);
-    setHistoryIndex(nextHistory.length - 1);
+    commitHistory(nextHistory, nextHistory.length - 1);
     setSelectedSquare(null);
     setSourceLabel(label);
     setGameInfo((current) => ({ ...current, imported: current.imported }));
@@ -628,8 +649,7 @@ export default function App() {
     }
     const normalized = validation.fen;
     clearMoveFeedback();
-    setHistory([{ san: label, fen: normalized }]);
-    setHistoryIndex(0);
+    commitHistory([{ san: label, fen: normalized }], 0);
     setSelectedSquare(null);
     setSourceLabel(label);
     setGameInfo({ ...EMPTY_GAME, imported: false });
@@ -650,8 +670,7 @@ export default function App() {
         appendMove(decision.move, label);
       } else {
         clearMoveFeedback();
-        setHistory([{ san: label, fen: decision.fen }]);
-        setHistoryIndex(0);
+        commitHistory([{ san: label, fen: decision.fen }], 0);
         setSelectedSquare(null);
         setSourceLabel(label);
         setGameInfo({ ...EMPTY_GAME, imported: false });
@@ -671,8 +690,7 @@ export default function App() {
       // Drop the transient positions after the restored one (a fake drag move
       // or a misread reset) instead of wiping the whole session.
       const nextHistory = sourceHistory.slice(0, decision.index + 1);
-      setHistory(nextHistory);
-      setHistoryIndex(nextHistory.length - 1);
+      commitHistory(nextHistory, nextHistory.length - 1);
       setSelectedSquare(null);
       if (snapshot) {
         setSourceLabel(snapshot.sourceLabel);
@@ -703,8 +721,7 @@ export default function App() {
           color: decision.move.color,
         },
       ];
-      setHistory(nextHistory);
-      setHistoryIndex(nextHistory.length - 1);
+      commitHistory(nextHistory, nextHistory.length - 1);
       setSelectedSquare(null);
       setSourceLabel(label);
       setGameInfo(snapshot.gameInfo);
@@ -723,8 +740,7 @@ export default function App() {
       };
       liveForceRef.current = true;
       clearMoveFeedback();
-      setHistory([{ san: label, fen: decision.fen }]);
-      setHistoryIndex(0);
+      commitHistory([{ san: label, fen: decision.fen }], 0);
       setSelectedSquare(null);
       setSourceLabel(label);
       setGameInfo({ ...EMPTY_GAME, imported: false });
@@ -815,6 +831,8 @@ export default function App() {
     directRef.current?.setReferenceFen("");
     liveStabilizerRef.current = INITIAL_STABILIZER;
     directStabilizerRef.current = INITIAL_STABILIZER;
+    livePreviousRef.current = null;
+    directPreviousRef.current = null;
   };
 
   const handleSetRecognitionTurn = (turn: Color) => {
@@ -841,8 +859,7 @@ export default function App() {
         delete entry.color;
         delete entry.captured;
         const nextHistory = [...historyRef.current.slice(0, historyIndexRef.current), entry];
-        setHistory(nextHistory);
-        setHistoryIndex(nextHistory.length - 1);
+        commitHistory(nextHistory, nextHistory.length - 1);
         liveForceRef.current = true;
         setSourceLabel(label);
       }
@@ -882,7 +899,7 @@ export default function App() {
           ...current,
           confidence: result.confidence,
           lowConfidence: result.lowConfidence,
-          error: current.error,
+          error: result.error ?? current.error ?? null,
           phase: searching ? "searching" : current.phase === "preparing" ? "live" : current.phase,
           fen: searching ? null : currentFen,
           boardFen: searching ? null : currentFen.split(" ")[0],
@@ -1050,6 +1067,7 @@ export default function App() {
     liveRef.current = capture;
     try {
       await capture.start();
+      if (liveRef.current !== capture) return;
       setLiveStream(capture.previewStream);
       notify(
         isIOSNative()
@@ -1058,6 +1076,7 @@ export default function App() {
         "info"
       );
     } catch (error) {
+      if (liveRef.current !== capture) return;
       liveRef.current = null;
       setLiveStream(null);
       const message = error instanceof Error ? error.message : "Capture écran impossible.";
