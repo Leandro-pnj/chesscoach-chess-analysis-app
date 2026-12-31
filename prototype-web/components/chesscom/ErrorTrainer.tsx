@@ -954,7 +954,7 @@ export default function ErrorTrainer({
           <div className="mt-2.5 overflow-hidden rounded-md border border-[#28342e] bg-[#0e1412]">
             <div ref={listRef} className="scroll-thin max-h-[214px] overflow-y-auto py-0.5">
               {allMoves.map((mv) => {
-                const numStr = movePrefixFor(mv);
+                const numStr = movePrefixFor(mv).replace(/\.\.\.$/, "…");
                 const isErrorMove = mv.ply === currentError.ply;
                 const isSelected = browsePly === mv.ply;
                 const moveBadge = classificationFor(mv.classification.key);
