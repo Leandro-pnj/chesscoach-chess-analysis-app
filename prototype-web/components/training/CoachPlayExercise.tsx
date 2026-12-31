@@ -381,10 +381,13 @@ export default function CoachPlayExercise({
   const endGame = (result: GameOutcome) => {
     coachTokenRef.current += 1;
     classifyTokenRef.current += 1;
+    hintTokenRef.current += 1;
     findTokenRef.current += 1;
     setPhase("over");
     phaseRef.current = "over";
     setThinking(false);
+    setHintLoading(false);
+    setHint(null);
     setOutcome(result);
     setSelected(null);
     setPrompt(null);
@@ -544,7 +547,7 @@ export default function CoachPlayExercise({
 
   const commitUserMove = (
     parentFen: string,
-    result: { fen: string; san: string; captured?: PieceType },
+    result: { fen: string; san: string; uci?: string; captured?: PieceType },
     from: string,
     to: string,
     wasFind: boolean
@@ -586,7 +589,13 @@ export default function CoachPlayExercise({
       endGame({ winner: null, reason: "partie nulle" });
       return;
     }
-    void classifyUserMove(parentFen, `${from}${to}`, result.san, result.fen, wasFind);
+    void classifyUserMove(
+      parentFen,
+      result.uci ?? `${from}${to}`,
+      result.san,
+      result.fen,
+      wasFind
+    );
   };
 
   const handleRejection = (
@@ -594,8 +603,7 @@ export default function CoachPlayExercise({
     parentFen: string,
     result: { fen: string; san: string; captured?: PieceType },
     uci: string
-  ) => {
-    const attempt = find.attempts + 1;
+  ) => {    const attempt = find.attempts + 1;
     const nextFind = { ...find, attempts: attempt };
     findRef.current = nextFind;
     setFindPhase(nextFind);
@@ -664,8 +672,8 @@ export default function CoachPlayExercise({
     if (!result.ok || !result.fen || !result.san) return;
     // Property narrowing only applies to direct reads: capture the fields
     // once so the typed shape can be passed to the helpers below.
-    const played = { fen: result.fen, san: result.san, captured: result.captured };
-    const uci = `${from}${to}`;
+    const uci = result.uci ?? `${from}${to}`;
+    const played = { fen: result.fen, san: result.san, uci, captured: result.captured };
     const find = findRef.current;
     if (find && !find.revealed) {
       const altCp = find.alternates.get(uci);

@@ -134,9 +134,11 @@ function NumberBox({
 function Switch({
   checked,
   onChange,
+  label,
 }: {
   checked: boolean;
   onChange: (value: boolean) => void;
+  label: string;
 }) {
   return (
     <button
@@ -147,6 +149,7 @@ function Switch({
       }`}
       role="switch"
       aria-checked={checked}
+      aria-label={label}
     >
       <span
         className={`absolute top-[2px] h-[24px] w-[24px] rounded-full transition-all ${
@@ -401,7 +404,7 @@ export default function SettingsModal({
               </FieldRow>
               <div className="h-px bg-[#1b262b]" />
               <FieldRow label="Analyse automatique" hint="Relance l'analyse à chaque coup et à chaque changement de réglage">
-                <Switch checked={draft.autoAnalyze} onChange={(autoAnalyze) => patch({ autoAnalyze })} />
+                <Switch label="Analyse automatique" checked={draft.autoAnalyze} onChange={(autoAnalyze) => patch({ autoAnalyze })} />
               </FieldRow>
 
               <div className="mt-3 flex items-start gap-2 rounded-lg border border-[#273d32] bg-[#111d17] p-2.5">
@@ -483,23 +486,23 @@ export default function SettingsModal({
               </p>
               <div className="my-3 h-px bg-[#202c32]" />
               <FieldRow label="Flèches d'analyse" hint="Verte : meilleur coup · Bleue : coup adapté, avec pastilles de classification">
-                <Switch checked={draft.showArrows} onChange={(showArrows) => patch({ showArrows })} />
+                <Switch label="Flèches d'analyse" checked={draft.showArrows} onChange={(showArrows) => patch({ showArrows })} />
               </FieldRow>
               <div className="h-px bg-[#1b262b]" />
               <FieldRow label="Coordonnées" hint="Afficher les lettres et chiffres sur l'échiquier">
-                <Switch checked={draft.showCoordinates} onChange={(showCoordinates) => patch({ showCoordinates })} />
+                <Switch label="Coordonnées" checked={draft.showCoordinates} onChange={(showCoordinates) => patch({ showCoordinates })} />
               </FieldRow>
               <div className="h-px bg-[#1b262b]" />
               <FieldRow label="Animations" hint="Glissement des pièces, transitions et apparitions des panneaux">
-                <Switch checked={draft.animations} onChange={(animations) => patch({ animations })} />
+                <Switch label="Animations" checked={draft.animations} onChange={(animations) => patch({ animations })} />
               </FieldRow>
               <div className="h-px bg-[#1b262b]" />
               <FieldRow label="Son du moteur" hint="Joue un bip à la fin de chaque analyse">
-                <Switch checked={draft.engineSound} onChange={(engineSound) => patch({ engineSound })} />
+                <Switch label="Son du moteur" checked={draft.engineSound} onChange={(engineSound) => patch({ engineSound })} />
               </FieldRow>
               <div className="h-px bg-[#1b262b]" />
               <FieldRow label="Conserver les journaux" hint="Garde les sorties du moteur pour les diagnostics">
-                <Switch checked={draft.keepLogs} onChange={(keepLogs) => patch({ keepLogs })} />
+                <Switch label="Conserver les journaux" checked={draft.keepLogs} onChange={(keepLogs) => patch({ keepLogs })} />
               </FieldRow>
               <div className="mt-3 flex items-start gap-2 rounded-lg border border-[#2b3b42] bg-[#101b20] p-2.5">
                 <Monitor size={13} className="mt-0.5 shrink-0 text-[#7898a4]" />
