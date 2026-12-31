@@ -58,6 +58,8 @@ export interface AnalyzeOptions {
   nodes?: number;
   /** Restrict the search to these UCI moves (searchmoves). */
   searchmoves?: string[];
+  /** Override the watchdog timeout (tests and diagnostics). */
+  timeoutMs?: number;
   onInfo?: (info: UciInfo, all: UciInfo[]) => void;
   onBestmove?: (result: UciSearchResult) => void;
 }
@@ -179,6 +181,10 @@ export class UciEngine {
   private disposed = false;
   private readyPromise: Promise<void> | null = null;
   private currentSearch: Promise<UciSearchResult> | null = null;
+  /** Resolves once a timed-out search has answered its pending `stop`. */
+  private draining: Promise<void> | null = null;
+  private resolveDraining: (() => void) | null = null;
+  private drainTimeout: ReturnType<typeof setTimeout> | null = null;
   private stopRequested = false;
   private startedAt = 0;
 
@@ -306,13 +312,29 @@ export class UciEngine {
   }
 
   async cancel(): Promise<void> {
-    if (!this.currentSearch) return;
-    this.stop();
-    try {
-      await this.currentSearch;
-    } catch {
-      // A cancelled search is not an application error.
+    if (this.currentSearch) {
+      this.stop();
+      try {
+        await this.currentSearch;
+      } catch {
+        // A cancelled search is not an application error.
+      }
     }
+    if (this.draining) await this.draining;
+  }
+
+  /** Drop the drain state once the timed-out search has really stopped. */
+  private finishDrain(): void {
+    if (this.drainTimeout) {
+      clearTimeout(this.drainTimeout);
+      this.drainTimeout = null;
+    }
+    this.currentSearch = null;
+    this.stopRequested = false;
+    const resolve = this.resolveDraining;
+    this.resolveDraining = null;
+    this.draining = null;
+    resolve?.();
   }
 
   isSearching(): boolean {
@@ -325,6 +347,10 @@ export class UciEngine {
    */
   async analyze(options: AnalyzeOptions): Promise<UciSearchResult> {
     await this.start();
+    // A previous search that timed out is still draining its `bestmove`; sending
+    // `go` before that line arrived would make the new search consume the old
+    // result. Wait for the engine to become idle first.
+    if (this.draining) await this.draining;
     if (this.currentSearch) {
       this.stop();
       try {
@@ -371,6 +397,7 @@ export class UciEngine {
     let timer: ReturnType<typeof setTimeout> | null = null;
     let unsubscribe: () => void = () => undefined;
     let settled = false;
+    let timedOut = false;
 
     const finish = (result: UciSearchResult) => {
       if (settled) return;
@@ -384,16 +411,26 @@ export class UciEngine {
     };
 
     const timeoutMs =
-      options.nodes !== undefined
-        ? 120_000
-        : Math.max(30_000, (options.movetime ?? 0) * 4 + (options.depth ?? 0) * 2_000);
+      options.timeoutMs !== undefined
+        ? Math.max(1, Math.round(options.timeoutMs))
+        : options.nodes !== undefined
+          ? 120_000
+          : Math.max(30_000, (options.movetime ?? 0) * 4 + (options.depth ?? 0) * 2_000);
     timer = setTimeout(() => {
       if (settled || this.currentSearch !== search) return;
-      settled = true;
+      timedOut = true;
+      if (timer) clearTimeout(timer);
+      // Ask the engine to stop but keep listening: its late `bestmove` must be
+      // consumed before the next search is allowed to send `go`.
       this.stop();
-      unsubscribe();
-      this.currentSearch = null;
-      this.stopRequested = false;
+      this.draining = new Promise<void>((resolve) => {
+        this.resolveDraining = resolve;
+      });
+      this.drainTimeout = setTimeout(() => {
+        this.drainTimeout = null;
+        unsubscribe();
+        this.finishDrain();
+      }, 5_000);
       rejectSearch(new Error(`Recherche UCI interrompue après ${Math.round(timeoutMs / 1000)} s`));
     }, timeoutMs);
 
@@ -410,6 +447,14 @@ export class UciEngine {
         return;
       }
       if (line.startsWith("bestmove ")) {
+        if (timedOut) {
+          // Drain the timed-out search: reject already happened, just release
+          // the engine for the next `go`.
+          settled = true;
+          unsubscribe();
+          this.finishDrain();
+          return;
+        }
         const tokens = line.split(/\s+/);
         const bestmove = tokens[1] && tokens[1] !== "(none)" ? tokens[1] : null;
         const ponder = tokens[3] && tokens[3] !== "(none)" ? tokens[3] : undefined;
@@ -431,6 +476,7 @@ export class UciEngine {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.finishDrain();
     try {
       this.transport.send("quit");
     } catch {

@@ -167,10 +167,19 @@ export default function ErrorBandsExercise({
 
   const sessionRef = useRef<SessionState | null>(session);
   const botTokenRef = useRef(0);
+  const analysisRunRef = useRef(0);
 
   useEffect(() => {
     sessionRef.current = session;
   }, [session]);
+
+  useEffect(() => {
+    return () => {
+      // Leaving the screen invalidates any running end-of-session analysis.
+      analysisRunRef.current += 1;
+      botTokenRef.current += 1;
+    };
+  }, []);
 
   const band = bandById(selectedBandId);
   const turn = (session?.fen.split(" ")[1] === "b" ? "b" : "w") as "w" | "b";
@@ -193,6 +202,7 @@ export default function ErrorBandsExercise({
   const startSession = () => {
     const startBand = bandById(selectedBandId);
     botTokenRef.current += 1;
+    analysisRunRef.current += 1;
     setSession({
       bandId: startBand.id,
       userElo: eloInput,
@@ -214,12 +224,20 @@ export default function ErrorBandsExercise({
     setView("playing");
   };
 
+  const backToSetup = () => {
+    analysisRunRef.current += 1;
+    botTokenRef.current += 1;
+    setAnalyzing(false);
+    setView("setup");
+  };
+
   const finishSession = async (stateOverride?: SessionState) => {
     const state = stateOverride ?? sessionRef.current;
     if (!state || state.moves.length === 0) {
       setView("setup");
       return;
     }
+    const run = ++analysisRunRef.current;
     botTokenRef.current += 1;
     setView("report");
     setReport(null);
@@ -241,6 +259,7 @@ export default function ErrorBandsExercise({
 
     try {
       for (const [index, move] of state.moves.entries()) {
+        if (run !== analysisRunRef.current) return;
         setAnalyzeProgress(index + 1);
         const analysis = await EngineManager.get().classifyPlayedMove(
           move.fenBefore,
@@ -249,6 +268,7 @@ export default function ErrorBandsExercise({
           depth,
           movetime
         );
+        if (run !== analysisRunRef.current) return;
         const diagnosis = diagnoseError({
           bandId: state.bandId,
           beforeFen: move.fenBefore,
@@ -281,6 +301,7 @@ export default function ErrorBandsExercise({
         });
       }
 
+      if (run !== analysisRunRef.current) return;
       const errors = inaccuracies + mistakes + blunders;
       const sessionId = `eb-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       const record: ErrorBandSessionRecord = {
@@ -314,13 +335,14 @@ export default function ErrorBandsExercise({
         correctedIds: [],
       });
     } catch (cause) {
+      if (run !== analysisRunRef.current) return;
       setAnalysisError(
         cause instanceof Error
           ? cause.message
           : "L'analyse de la session a échoué. Aucun bilan n'a été inventé."
       );
     } finally {
-      setAnalyzing(false);
+      if (run === analysisRunRef.current) setAnalyzing(false);
     }
   };
 
@@ -979,7 +1001,7 @@ export default function ErrorBandsExercise({
           </button>
           <button
             type="button"
-            onClick={() => setView("setup")}
+            onClick={backToSetup}
             className="btn-ghost flex h-[34px] items-center gap-1.5 rounded-lg px-3 text-[10.5px] font-semibold"
           >
             <Target size={12} /> Changer de tranche

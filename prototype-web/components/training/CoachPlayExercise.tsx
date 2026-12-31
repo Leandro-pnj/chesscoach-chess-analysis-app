@@ -39,6 +39,7 @@ import {
   lessonCategory,
   moodForCategory,
   narrationCategory,
+  popSnapshotForUser,
   type CoachDifficulty,
   type CoachMood,
 } from "../../lib/coach/brain";
@@ -988,11 +989,8 @@ export default function CoachPlayExercise({
     promptRef.current = null;
     setPrompt(null);
     setThreatArrow(null);
-    if (snapshots.length) {
-      const stack = [...snapshots];
-      const snapshot = stack.pop();
-      if (snapshot) restoreSnapshot(snapshot, stack);
-    }
+    const { snapshot, remaining } = popSnapshotForUser(snapshots, userColor);
+    if (snapshot) restoreSnapshot(snapshot, remaining);
     say("retryChosen", {}, { immediate: true });
   };
 
@@ -1003,13 +1001,9 @@ export default function CoachPlayExercise({
       setFindPhase(null);
       setThreatSquare(null);
     }
-    const stack = [...snapshots];
-    let snapshot = stack.pop();
-    while (snapshot && snapshot.fen.split(" ")[1] !== userColor && stack.length) {
-      snapshot = stack.pop();
-    }
+    const { snapshot, remaining } = popSnapshotForUser(snapshots, userColor);
     if (!snapshot) return;
-    restoreSnapshot(snapshot, stack);
+    restoreSnapshot(snapshot, remaining);
     say("userTookBack", {}, { immediate: true });
   };
 

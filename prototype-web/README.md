@@ -40,7 +40,7 @@ npm run serve      # http://127.0.0.1:4173  (PORT=… pour changer)
 Autres commandes :
 
 ```bash
-npm test           # 289 tests, dont un test avec le vrai Stockfish WASM
+npm test           # 298 tests, dont un test avec le vrai Stockfish WASM
 npm run typecheck  # tsc --noEmit
 npm run train:vision
 ```
@@ -228,7 +228,7 @@ prototype-web/
 │  └─ settings.ts           préférences persistées
 ├─ public/engine/           Stockfish WASM + licence GPL
 ├─ public/pieces/           pièces SVG
-├─ tests/                   29 fichiers, 289 tests, fixtures réelles
+├─ tests/                   31 fichiers, 298 tests, fixtures réelles
 ├─ server.mjs               serveur de production statique
 └─ vite.config.ts           configuration Vite
 ```
@@ -269,7 +269,7 @@ Couverture :
 - **stabilisation de la reconnaissance** : flèche, sélection ou pièce glissée ignorée sur une frame, annulation d'un retour, reprise de la session remplacée par un reset, FEN canonique (trait, roque, prise en passant), reset du trait au début d'une nouvelle partie, carte qui compare les positions par placement ;
 - **moteur réel** : Stockfish 19 Lite WASM lancé en Node, meilleur coup, `score mate` positif et négatif, `searchmoves`, arrêt propre.
 
-Suite : **289 tests** répartis sur 29 fichiers, dont les tests dédiés au mode Direct, à la stabilisation de la reconnaissance et au cycle de vie des captures (à confirmer avec `npm test`).
+Suite : **298 tests** répartis sur 31 fichiers, dont les tests dédiés au mode Direct, à la stabilisation de la reconnaissance et au cycle de vie des captures (à confirmer avec `npm test`).
 
 ---
 

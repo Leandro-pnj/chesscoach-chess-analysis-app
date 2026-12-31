@@ -209,17 +209,26 @@ final class WebShellModel: ObservableObject {
 
     func send(_ event: String, detail: String? = nil) {
         guard let webView else { return }
+        let jsEvent = Self.javaScriptString(event)
         let javascript: String
         if let detail {
-            let escaped = detail
-                .replacingOccurrences(of: "\\", with: "\\\\")
-                .replacingOccurrences(of: "'", with: "\\'")
-                .replacingOccurrences(of: "\n", with: "\\n")
-            javascript = "window.dispatchEvent(new CustomEvent('\(event)', { detail: '\(escaped)' }));"
+            let jsDetail = Self.javaScriptString(detail)
+            javascript = "window.dispatchEvent(new CustomEvent(\(jsEvent), { detail: \(jsDetail) }));"
         } else {
-            javascript = "window.dispatchEvent(new CustomEvent('\(event)'));"
+            javascript = "window.dispatchEvent(new CustomEvent(\(jsEvent)));"
         }
         webView.evaluateJavaScript(javascript, completionHandler: nil)
+    }
+
+    /// A JavaScript string literal built by JSONSerialization, so quotes,
+    /// backslashes, control characters and line breaks cannot break the script.
+    private static func javaScriptString(_ value: String) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: [value]),
+              let array = String(data: data, encoding: .utf8),
+              array.count >= 2 else {
+            return "\"\""
+        }
+        return String(array.dropFirst().dropLast())
     }
 
     // MARK: - Messages from the web application

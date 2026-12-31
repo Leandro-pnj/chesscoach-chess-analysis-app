@@ -16,7 +16,7 @@ export class PgnParseError extends Error {
 /** Parse the `[Key "Value"]` header block of a PGN. */
 export function pgnHeaders(pgn: string): Record<string, string> {
   const headers: Record<string, string> = {};
-  const regex = /^\[(\w+)\s+"((?:[^"\\]|\\.)*)"\]$/gm;
+  const regex = /^\[(\w+)\s+"((?:[^"\\]|\\.)*)"\]\r?$/gm;
   for (const match of pgn.matchAll(regex)) {
     headers[match[1]] = match[2].replace(/\\"/g, '"');
   }

@@ -152,8 +152,13 @@ export async function downloadShareImage(review: GameReview): Promise<void> {
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;
+  link.style.display = "none";
+  document.body.appendChild(link);
   link.click();
-  URL.revokeObjectURL(url);
+  link.remove();
+  // Some browsers start the download asynchronously; revoking at once can
+  // cancel it before the file is read.
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function clockLabel(review: GameReview, ply: number): { white: string; black: string } {

@@ -209,7 +209,10 @@ export class DirectCapture {
       return;
     }
 
-    stream.getVideoTracks()[0]?.addEventListener("ended", () => this.finish("stopped"));
+    stream.getVideoTracks()[0]?.addEventListener("ended", () => {
+      // Ignore a late "ended" event from a previous capture session.
+      if (session === this.session) this.finish("stopped");
+    });
     const interval = this.options.intervalMs ?? DEFAULT_INTERVAL;
     this.timer = window.setInterval(() => void this.tick(session), interval);
     this.options.onState({ active: true, phase: "searching", fps: 0, frames: 0 });

@@ -188,4 +188,48 @@ describe("UciEngine", () => {
     expect(result.bestmove).toBe("e2e4");
     expect(engine.isSearching()).toBe(false);
   });
+
+  it("drains a timed-out search before sending the next go", async () => {
+    const transport = new MockTransport();
+    const events: string[] = [];
+    let searches = 0;
+    transport.onCommand = (command) => {
+      if (command === "uci") {
+        transport.emit("id name Mockfish 19", "option name MultiPV type spin default 1 min 1 max 500", "uciok");
+        return;
+      }
+      if (command === "isready") {
+        transport.emit("readyok");
+        return;
+      }
+      if (command === "stop") {
+        events.push("stop");
+        setTimeout(() => {
+          events.push("old-bestmove");
+          transport.emit("bestmove e2e4");
+        }, 25);
+        return;
+      }
+      if (command.startsWith("go ")) {
+        searches += 1;
+        const current = searches;
+        events.push(`go${current}`);
+        if (current === 1) return; // first search never answers by itself
+        setTimeout(() => {
+          transport.emit("info depth 8 score cp 12 pv g1f3", "bestmove g1f3");
+        }, 0);
+      }
+    };
+    const engine = new UciEngine(transport);
+    await engine.start();
+    const first = engine.analyze({ fen: START_FEN, movetime: 500, timeoutMs: 10 });
+    await expect(first).rejects.toThrow(/interrompue/);
+    expect(engine.isSearching()).toBe(true);
+
+    const second = await engine.analyze({ fen: START_FEN, depth: 8, timeoutMs: 1000 });
+    expect(second.bestmove).toBe("g1f3");
+    expect(events).toContain("old-bestmove");
+    expect(events.indexOf("old-bestmove")).toBeLessThan(events.indexOf("go2"));
+    expect(engine.isSearching()).toBe(false);
+  });
 });

@@ -62,7 +62,11 @@ function loadPieceSvg(path: string): Promise<HTMLImageElement | null> {
         svg = svg.replace("<svg", '<svg width="45" height="45"');
       }
       const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-      return await loadImage(url);
+      try {
+        return await loadImage(url);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
     } catch {
       return null;
     }

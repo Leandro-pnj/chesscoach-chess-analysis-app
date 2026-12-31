@@ -211,6 +211,10 @@ export default function ChessComView({
       else {
         setLoading(true);
         setError(null);
+        // Never leave a previous account's profile or games on screen while
+        // the new request is running (or if it fails).
+        setProfile(null);
+        setArchiveGames([]);
         setArchiveErrors([]);
       }
       try {

@@ -657,7 +657,7 @@ function RecognitionControls({
           ))}
         </div>
         <span className="h-2 w-px bg-[#2b3835]" />
-        <span className="font-mono">{Math.round(1000 / (fps || 1))} ms</span>
+        <span className="font-mono">{fps > 0 ? Math.round(1000 / fps) : 500} ms</span>
       </div>
       <div className="mt-1 px-0.5 text-[9.5px] text-[#7d9187]">
         Si vous jouez les Noirs, choisissez « Noirs en bas » ou laissez « Auto », puis réglez le trait une fois :

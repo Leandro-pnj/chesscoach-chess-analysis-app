@@ -21,15 +21,23 @@ vi.mock("../lib/vision/browser", () => ({
 }));
 
 function fakeStream() {
+  const listeners = new Map<string, Set<() => void>>();
   const track = {
     stop: vi.fn(),
-    addEventListener: vi.fn(),
+    addEventListener: vi.fn((type: string, listener: () => void) => {
+      const set = listeners.get(type) ?? new Set();
+      set.add(listener);
+      listeners.set(type, set);
+    }),
   };
   const stream = {
     getTracks: () => [track],
     getVideoTracks: () => [track],
   } as unknown as MediaStream;
-  return { stream, track };
+  const fireEnded = () => {
+    for (const listener of listeners.get("ended") ?? []) listener();
+  };
+  return { stream, track, fireEnded };
 }
 
 function installDisplayMedia(promise: Promise<MediaStream>) {
@@ -135,5 +143,50 @@ describe("capture lifecycle", () => {
     expect(onState).toHaveBeenLastCalledWith(
       expect.objectContaining({ active: false, phase: "idle", fps: 0 })
     );
+  });
+
+  it("ignores a late ended event from a previous Live stream", async () => {
+    const first = fakeStream();
+    installDisplayMedia(Promise.resolve(first.stream));
+    const onState = vi.fn();
+    const capture = new LiveCapture({
+      intervalMs: 60_000,
+      onFrame: vi.fn(),
+      onError: vi.fn(),
+      onState,
+    });
+    await capture.start();
+    capture.stop();
+
+    const second = fakeStream();
+    installDisplayMedia(Promise.resolve(second.stream));
+    await capture.start();
+    first.fireEnded();
+    expect(capture.active).toBe(true);
+    expect(onState).toHaveBeenLastCalledWith({ active: true, fps: expect.any(Number) });
+    capture.stop();
+  });
+
+  it("ignores a late ended event from a previous Direct stream", async () => {
+    const first = fakeStream();
+    installDisplayMedia(Promise.resolve(first.stream));
+    const onEnded = vi.fn();
+    const capture = new DirectCapture({
+      intervalMs: 60_000,
+      onFrame: vi.fn(),
+      onError: vi.fn(),
+      onState: vi.fn(),
+      onEnded,
+    });
+    await capture.start();
+    capture.stop();
+
+    const second = fakeStream();
+    installDisplayMedia(Promise.resolve(second.stream));
+    await capture.start();
+    first.fireEnded();
+    expect(capture.isActive).toBe(true);
+    expect(onEnded).not.toHaveBeenCalled();
+    capture.stop();
   });
 });

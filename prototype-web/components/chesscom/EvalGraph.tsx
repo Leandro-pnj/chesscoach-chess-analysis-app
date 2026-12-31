@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { evalToPercent } from "../../lib/chess";
 import type { EvalPoint } from "../../lib/chesscom/types";
 
@@ -30,12 +30,11 @@ export default function EvalGraph({
   height = 64,
   showCursor = true,
 }: EvalGraphProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
+  const [element, setElement] = useState<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(600);
   const [hoverPly, setHoverPly] = useState<number | null>(null);
 
   useEffect(() => {
-    const element = containerRef.current;
     if (!element) return;
     const measure = () => setWidth(Math.max(120, element.clientWidth));
     measure();
@@ -46,7 +45,7 @@ export default function EvalGraph({
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [element]);
 
   const count = series.length;
   const maxIndex = Math.max(1, count - 1);
@@ -62,7 +61,7 @@ export default function EvalGraph({
   const plyForIndex = (index: number) => series[index]?.ply ?? index;
 
   const pointerPly = (clientX: number): number | null => {
-    const rect = containerRef.current?.getBoundingClientRect();
+    const rect = element?.getBoundingClientRect();
     if (!rect || !rect.width || !count) return null;
     const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
     const index = Math.round(ratio * maxIndex);
@@ -91,6 +90,7 @@ export default function EvalGraph({
   if (placeholder || !count) {
     return (
       <div
+        ref={setElement}
         className={`relative overflow-hidden rounded-md border border-[#2b3632] bg-[#101614] ${className}`}
         style={{ height }}
       >
@@ -119,7 +119,7 @@ export default function EvalGraph({
 
   return (
     <div
-      ref={containerRef}
+      ref={setElement}
       className={`relative touch-none overflow-hidden rounded-md border border-[#2b3632] bg-[#101614] ${
         onSeek ? "cursor-crosshair" : ""
       } ${className}`}

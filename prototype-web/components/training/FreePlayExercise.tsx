@@ -19,6 +19,7 @@ import {
 } from "../../lib/chess";
 import { EngineManager } from "../../lib/engine/manager";
 import { pickBotCandidate } from "../../lib/engine/bot";
+import { popSnapshotForUser } from "../../lib/coach/brain";
 import ChessBoard from "../ChessBoard";
 import { Progress, Tag } from "../ui";
 import TrainingShell from "./TrainingShell";
@@ -121,6 +122,9 @@ export default function FreePlayExercise({
 
   const fenRef = useRef(fen);
   const phaseRef = useRef(phase);
+  const historyRef = useRef(history);
+  const lastMoveRef = useRef(lastMove);
+  const clocksRef = useRef(clocks);
   const botTokenRef = useRef(0);
   const hintTokenRef = useRef(0);
 
@@ -145,9 +149,13 @@ export default function FreePlayExercise({
     hintTokenRef.current += 1;
     setUserColor(resolved);
     setFen(START_FEN);
+    fenRef.current = START_FEN;
+    historyRef.current = [];
     setHistory([]);
+    lastMoveRef.current = null;
     setLastMove(null);
     setSelected(null);
+    clocksRef.current = { w: cadenceConfig.baseMs, b: cadenceConfig.baseMs };
     setClocks({ w: cadenceConfig.baseMs, b: cadenceConfig.baseMs });
     setSnapshots([]);
     setThinking(false);
@@ -180,23 +188,31 @@ export default function FreePlayExercise({
       return;
     }
     const mover = (currentFen.split(" ")[1] === "b" ? "b" : "w") as Color;
-    const nextHistory = [...history, move.san ?? `${from}${to}`];
+    const nextHistory = [...historyRef.current, move.san ?? `${from}${to}`];
+    // Capture the clock as it is when the move is applied: a bot reply resolves
+    // from an older render closure, so the state variables would be stale.
+    const preMoveClocks = clocksRef.current;
     setSnapshots((previous) => [
       ...previous,
-      { fen: currentFen, history, lastMove, clocks },
+      { fen: currentFen, history: historyRef.current, lastMove: lastMoveRef.current, clocks: preMoveClocks },
     ]);
     setFen(move.fen);
     fenRef.current = move.fen;
+    historyRef.current = nextHistory;
     setHistory(nextHistory);
-    setLastMove({ from: move.from ?? from, to: move.to ?? to });
+    const nextLastMove = { from: move.from ?? from, to: move.to ?? to };
+    lastMoveRef.current = nextLastMove;
+    setLastMove(nextLastMove);
     setSelected(null);
     setHint(null);
     setThinking(false);
     if (cadenceConfig.incrementMs > 0) {
-      setClocks((previous) => ({
-        ...previous,
-        [mover]: previous[mover] + cadenceConfig.incrementMs,
-      }));
+      const nextClocks = {
+        ...preMoveClocks,
+        [mover]: preMoveClocks[mover] + cadenceConfig.incrementMs,
+      };
+      clocksRef.current = nextClocks;
+      setClocks(nextClocks);
     }
 
     const terminal = terminalPosition(move.fen);
@@ -273,7 +289,9 @@ export default function FreePlayExercise({
       setClocks((previous) => {
         const side = (fenRef.current.split(" ")[1] === "b" ? "b" : "w") as Color;
         if (previous[side] <= 0) return previous;
-        return { ...previous, [side]: Math.max(0, previous[side] - 200) };
+        const next = { ...previous, [side]: Math.max(0, previous[side] - 200) };
+        clocksRef.current = next;
+        return next;
       });
     }, 200);
     return () => window.clearInterval(id);
@@ -342,19 +360,18 @@ export default function FreePlayExercise({
 
   const undo = () => {
     if (phase !== "playing" || thinking || snapshots.length === 0) return;
-    const stack = [...snapshots];
-    let snapshot = stack.pop();
-    while (snapshot && snapshot.fen.split(" ")[1] !== userColor && stack.length) {
-      snapshot = stack.pop();
-    }
+    const { snapshot, remaining } = popSnapshotForUser(snapshots, userColor);
     if (!snapshot) return;
     botTokenRef.current += 1;
     setFen(snapshot.fen);
     fenRef.current = snapshot.fen;
+    historyRef.current = snapshot.history;
     setHistory(snapshot.history);
+    lastMoveRef.current = snapshot.lastMove;
     setLastMove(snapshot.lastMove);
+    clocksRef.current = snapshot.clocks;
     setClocks(snapshot.clocks);
-    setSnapshots(stack);
+    setSnapshots(remaining);
     setSelected(null);
     setHint(null);
     setThinking(false);

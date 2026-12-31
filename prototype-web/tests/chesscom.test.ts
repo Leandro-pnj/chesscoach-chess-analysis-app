@@ -164,6 +164,18 @@ describe("Chess.com PGN", () => {
     expect(parsed.clocks.every((clock) => clock.w === null && clock.b === null)).toBe(true);
   });
 
+  it("parses headers and clocks from a CRLF PGN", () => {
+    const crlf = PGN.replace(/\n/g, "\r\n");
+    const parsed = parseChessComPgn(makeGame({ pgn: crlf }));
+    expect(parsed.info.white).toBe("Alice");
+    expect(parsed.info.black).toBe("Bob");
+    expect(parsed.info.whiteElo).toBe(1500);
+    expect(parsed.openingName).toBe("Modern Defense");
+    expect(parsed.hasClocks).toBe(true);
+    expect(extractMoveClocks(crlf, 6)).toEqual([597, 598, 590, 592, 580, 585]);
+    expect(parsed.history).toHaveLength(7);
+  });
+
   it("identifies the configured user and formats time controls", () => {
     const game = makeGame();
     expect(userColorForGame(game, "alice")).toBe("w");

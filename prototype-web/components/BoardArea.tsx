@@ -327,8 +327,10 @@ export default function BoardArea({
             </button>
             <button
               onClick={() => {
-                void copyText(fen);
-                onNotify("FEN copiée dans le presse-papiers");
+                void copyText(fen).then(
+                  () => onNotify("FEN copiée dans le presse-papiers"),
+                  () => onNotify("Copie impossible dans ce navigateur.", "error")
+                );
               }}
               className="board-control focus-ring"
               aria-label="Copier la FEN"

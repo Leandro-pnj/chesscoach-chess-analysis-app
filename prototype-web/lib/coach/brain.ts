@@ -184,6 +184,24 @@ export function lessonCategory(fen: string, userColor: Color): CoachCategory | n
   return null;
 }
 
+/**
+ * Take the most recent snapshot where it is the user's turn. A coach reply can
+ * have pushed a snapshot after the user's move; restoring that snapshot would
+ * hand the move straight back to the coach instead of letting the user retry.
+ */
+export function popSnapshotForUser<T extends { fen: string }>(
+  snapshots: readonly T[],
+  userColor: Color
+): { snapshot: T | null; remaining: T[] } {
+  const remaining = [...snapshots];
+  while (remaining.length) {
+    const candidate = remaining.pop() as T;
+    const turn: Color = candidate.fen.split(" ")[1] === "b" ? "b" : "w";
+    if (turn === userColor) return { snapshot: candidate, remaining };
+  }
+  return { snapshot: null, remaining: [] };
+}
+
 export interface FindGate {
   difficulty: CoachDifficulty;
   /** Full moves since the last find phase; Infinity when none has happened. */

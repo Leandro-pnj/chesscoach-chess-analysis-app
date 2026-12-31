@@ -13,7 +13,7 @@ n'est réécrite en Swift.
 
 | Approche | Parité fonctionnelle | Risque | Effort |
 |---|---|---|---|
-| Réécriture SwiftUI complète | Faible au départ : 700 Ko de TypeScript, Stockfish WASM, ONNX, 9 exercices, 289 tests | Très élevé : chaque règle doit être re-testée, divergence probable | Très important |
+| Réécriture SwiftUI complète | Faible au départ : 700 Ko de TypeScript, Stockfish WASM, ONNX, 9 exercices, 298 tests | Très élevé : chaque règle doit être re-testée, divergence probable | Très important |
 | WebView + contenu en ligne | Moyenne | Dépend du réseau, origine différente, localStorage et API instables | Faible mais fragile |
 | **Coque SwiftUI + WKWebView + serveur HTTP local** | **Élevée : le bundle web validé est embarqué tel quel** | Moyen : limites propres à WKWebView (capture d'écran, WASM, permissions) | Maîtrisé |
 
@@ -430,7 +430,7 @@ prototype-web/
 cd prototype-web
 npm ci
 npm run typecheck
-npm run test          # 29 fichiers, 289 tests (dont les tests Direct)
+npm run test          # 31 fichiers, 298 tests (dont les tests Direct)
 npm run build
 ```
 
@@ -473,7 +473,7 @@ embarquée, la feuille de diffusion ne la propose pas.
 
 ### Mode Direct : à exécuter
 
-- `npm run typecheck`, `npm run test` (29 fichiers, 289 tests attendus) et
+- `npm run typecheck`, `npm run test` (31 fichiers, 298 tests attendus) et
   `npm run build`.
 - Preview web (Chrome/Edge) : onglet Direct, `getDisplayMedia`, Document PiP,
   carte « Meilleur coup », perte d'échiquier → « Recherche de l'échiquier… »,

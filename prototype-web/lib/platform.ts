@@ -66,7 +66,14 @@ export async function copyText(text: string): Promise<void> {
     postToNative({ type: "copy", text });
     return;
   }
-  await navigator.clipboard.writeText(text);
+  if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
+    throw new Error("Copie impossible dans ce navigateur.");
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    throw new Error("Copie refusée par le navigateur.");
+  }
 }
 
 /** Hand a locally rendered PNG to the iOS share sheet. */

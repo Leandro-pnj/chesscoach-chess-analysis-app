@@ -141,6 +141,9 @@ export default function EndgamesExercise({
       return;
     }
 
+    // Invalidate any pending hint: a terminal move never starts an engine
+    // reply, so its token must still advance or the hint would overwrite the result.
+    tokenRef.current += 1;
     setSelectedSquare(null);
     setBoardFen(result.fen);
     setLastMove({ from: result.from ?? from, to: result.to ?? to });

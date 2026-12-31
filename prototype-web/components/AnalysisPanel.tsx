@@ -293,9 +293,9 @@ export default function AnalysisPanel({
   const [hoveredMove, setHoveredMove] = useState<MoveHint | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   useEffect(() => {
-    // A hovered row from the previous position must not keep its PV on screen.
+    // A hovered row from the previous analysis must not keep its PV on screen.
     setHoveredMove(null);
-  }, [analysis?.fen]);
+  }, [analysis]);
   const range = analysis?.uciRange ?? engineStatus.range;
   // A single Elo drives both the classification and the limited engine.
   const requestedElo = settings.userElo;
@@ -698,8 +698,10 @@ export default function AnalysisPanel({
             <span className="min-w-0 truncate font-mono text-[10px] text-[#80978c]">{pv.join(" ")}</span>
             <button
               onClick={() => {
-                void copyText(pv.join(" "));
-                onNotify("Ligne principale copiée");
+                void copyText(pv.join(" ")).then(
+                  () => onNotify("Ligne principale copiée"),
+                  () => onNotify("Copie impossible dans ce navigateur.", "error")
+                );
               }}
               className="ml-auto shrink-0 rounded p-0.5 text-[#51645b] hover:text-[#adc0b6]"
               aria-label="Copier la variante"

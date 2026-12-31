@@ -8,9 +8,11 @@ function drawToCanvas(
   source: CanvasImageSource,
   width: number,
   height: number,
-  maxWidth = 1280
+  maxEdge = 1280
 ): { canvas: HTMLCanvasElement; image: RgbaImage } {
-  const scale = Math.min(1, maxWidth / Math.max(1, width));
+  // Cap the longest edge: a portrait phone recording is much taller than wide,
+  // and limiting only the width would keep multi-megapixel frames at 2 Hz.
+  const scale = Math.min(1, maxEdge / Math.max(1, width, height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));

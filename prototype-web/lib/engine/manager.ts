@@ -302,6 +302,8 @@ export class EngineManager {
           range,
           error: null,
         });
+        // Threads/Hash changed while the workers were starting are applied now.
+        void this.applyResourceOptions();
       } catch (error) {
         full.dispose();
         limited.dispose();

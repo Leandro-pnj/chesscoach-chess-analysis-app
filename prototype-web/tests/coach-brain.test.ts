@@ -9,6 +9,7 @@ import {
   lessonCategory,
   moodForCategory,
   narrationCategory,
+  popSnapshotForUser,
   tacticGap,
 } from "../lib/coach/brain";
 import { COACH_CATEGORIES, coachMessage } from "../lib/coach/messages";
@@ -209,6 +210,28 @@ describe("findPhaseDecision", () => {
       random: () => 0.1,
     });
     expect(start).toBe(false);
+  });
+});
+
+describe("popSnapshotForUser", () => {
+  const fenFor = (turn: "w" | "b", fullmove = 1) =>
+    `8/8/8/8/8/8/8/4K2k ${turn} - - 0 ${fullmove}`;
+
+  it("skips a coach snapshot pushed after the user's move", () => {
+    const snapshots = [
+      { fen: fenFor("w", 1), label: "before-user" },
+      { fen: fenFor("b", 1), label: "before-coach" },
+    ];
+    const { snapshot, remaining } = popSnapshotForUser(snapshots, "w");
+    expect(snapshot?.label).toBe("before-user");
+    expect(remaining).toEqual([]);
+  });
+
+  it("returns null when no snapshot belongs to the user's turn", () => {
+    const snapshots = [{ fen: fenFor("w", 1), label: "before-coach" }];
+    const result = popSnapshotForUser(snapshots, "b");
+    expect(result.snapshot).toBeNull();
+    expect(result.remaining).toEqual([]);
   });
 });
 

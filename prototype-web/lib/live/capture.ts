@@ -167,7 +167,10 @@ export class LiveCapture {
       this.lastFen = null;
       this.busy = false;
       warmUpVisionModel();
-      stream.getVideoTracks()[0]?.addEventListener("ended", () => this.stop());
+      stream.getVideoTracks()[0]?.addEventListener("ended", () => {
+        // Ignore a late "ended" event from a previous capture session.
+        if (session === this.session) this.stop();
+      });
       const interval = this.options.intervalMs ?? 500;
       this.timer = window.setInterval(() => void this.tick(), interval);
       this.options.onState({ active: true, fps: 1000 / interval });

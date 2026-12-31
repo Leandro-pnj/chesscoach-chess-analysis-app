@@ -76,12 +76,6 @@ export function resultForUser(game: ChessComGame, userColor: Color): UserResult 
   return userWon ? { label: "Victoire", tone: "green" } : { label: "Défaite", tone: "red" };
 }
 
-/** `1.` / `1...` prefix for a ply. */
-export function moveNumberPrefix(ply: number, color: Color): string {
-  const number = Math.ceil(ply / 2);
-  return color === "w" ? `${number}.` : `${number}...`;
-}
-
 /**
  * Full-move number of a reviewed move. A game can start from a custom FEN
  * with Black to move (or a non-1 fullmove counter), so the ply index alone is
