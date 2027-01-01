@@ -134,17 +134,17 @@ export function positionPressure(game: Chess, by: Color): BotPressureProfile {
       if (!attackers.length) continue;
       const defenders = game.attackers(square, enemy);
       const pieceValue = valueOf(piece.type as PieceType);
-      const cheapestAttacker = Math.min(
-        ...attackers.map((attacker) => {
-          const attackerPiece = game.get(attacker);
-          return attackerPiece ? valueOf(attackerPiece.type as PieceType) : 0;
-        })
-      );
+      const cheapestAttacker = attackers.reduce<number | null>((min, attacker) => {
+        const attackerPiece = game.get(attacker);
+        if (!attackerPiece || attackerPiece.type === "k") return min;
+        const attackerValue = valueOf(attackerPiece.type as PieceType);
+        return min === null ? attackerValue : Math.min(min, attackerValue);
+      }, null);
 
       if (!defenders.length) {
         loose += PIECE_PRESSURE[piece.type as PieceType] * 1.6;
         tactical += pieceValue >= 300 ? 8 : 4;
-      } else if (cheapestAttacker < pieceValue) {
+      } else if (cheapestAttacker !== null && cheapestAttacker < pieceValue) {
         loose += PIECE_PRESSURE[piece.type as PieceType] * 0.8;
         tactical += pieceValue >= 500 ? 6 : 3;
       }

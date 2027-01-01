@@ -28,6 +28,7 @@ export function coachSoundsMuted(): boolean {
 
 export function setCoachSoundsMuted(value: boolean): void {
   muted = value;
+  if (typeof localStorage === "undefined") return;
   try {
     localStorage.setItem(STORAGE_KEY, value ? "1" : "0");
   } catch {
@@ -45,7 +46,9 @@ function audioContext(): AudioContext | null {
       if (!Ctor) return null;
       context = new Ctor();
     }
-    if (context.state === "suspended") void context.resume();
+    if (context.state === "suspended") {
+      void context.resume().catch(() => undefined);
+    }
     return context;
   } catch {
     return null;

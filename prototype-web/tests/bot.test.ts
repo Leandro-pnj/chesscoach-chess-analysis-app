@@ -41,6 +41,14 @@ describe("bot pressure signals", () => {
     expect(pressureTotal(profile)).toBeGreaterThan(0);
   });
 
+  it("does not count a king attacking a defended piece as loose pressure", () => {
+    // White knight e4 defended by the d3 pawn; only the black king attacks it.
+    const game = new Chess("8/8/8/4k3/4N3/3P4/8/4K3 w - - 0 1");
+    const profile = positionPressure(game, "b");
+    expect(profile.loose).toBe(0);
+    expect(profile.tactical).toBe(0);
+  });
+
   it("scores a checking move higher than a quiet king move", () => {
     const fen = "4k3/8/8/8/8/8/8/4K2R w K - 0 1";
     expect(pressureForMove(fen, "h1h8")).toBeGreaterThan(pressureForMove(fen, "e1d2"));

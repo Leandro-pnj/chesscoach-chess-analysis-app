@@ -47,6 +47,16 @@ function emptyStore(): ErrorReviewStore {
   return { reviewedGameIds: [], gameErrorCounts: {}, resolvedErrorKeys: [] };
 }
 
+function normalizeGameErrorCounts(value: unknown): Record<string, number> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const counts: Record<string, number> = {};
+  for (const [gameId, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (!gameId || typeof raw !== "number" || !Number.isFinite(raw) || raw < 0) continue;
+    counts[gameId] = Math.round(raw);
+  }
+  return counts;
+}
+
 /** Load the error review store from localStorage. Returns an empty default if unavailable or corrupted. */
 export function loadErrorReviewStore(): ErrorReviewStore {
   if (typeof localStorage === "undefined") return emptyStore();
@@ -58,10 +68,7 @@ export function loadErrorReviewStore(): ErrorReviewStore {
       reviewedGameIds: Array.isArray(parsed.reviewedGameIds)
         ? parsed.reviewedGameIds.filter((id): id is string => typeof id === "string")
         : [],
-      gameErrorCounts:
-        parsed.gameErrorCounts && typeof parsed.gameErrorCounts === "object"
-          ? parsed.gameErrorCounts
-          : {},
+      gameErrorCounts: normalizeGameErrorCounts(parsed.gameErrorCounts),
       resolvedErrorKeys: Array.isArray(parsed.resolvedErrorKeys)
         ? parsed.resolvedErrorKeys.filter((key): key is string => typeof key === "string")
         : [],

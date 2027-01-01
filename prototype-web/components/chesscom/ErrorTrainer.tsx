@@ -484,6 +484,7 @@ export default function ErrorTrainer({
   }, [currentOriginalIndex, handledErrors]);
 
   const handleSkipError = useCallback(() => {
+    if (isTransitioning) return;
     clearTimers();
     setIsTransitioning(false);
     setSelectedSquare(null);
@@ -499,7 +500,7 @@ export default function ErrorTrainer({
       nextIdx += 1;
     }
     if (nextIdx < errors.length) setCurrentIndex(nextIdx);
-  }, [clearTimers, currentOriginalIndex, errors.length, skippedErrors, solvedErrors]);
+  }, [clearTimers, currentOriginalIndex, errors.length, isTransitioning, skippedErrors, solvedErrors]);
 
   // Re-trigger the animation of the played move for the current error.
   const handleReplay = () => {
@@ -1032,7 +1033,8 @@ export default function ErrorTrainer({
           <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-[#202a25] pt-1.5">
             <button
               onClick={handleSkipError}
-              className="flex items-center gap-1.5 rounded px-1.5 py-1 text-[9px] font-semibold text-[#9baba2] transition hover:bg-white/[0.04] hover:text-white"
+              disabled={isTransitioning}
+              className="flex items-center gap-1.5 rounded px-1.5 py-1 text-[9px] font-semibold text-[#9baba2] transition hover:bg-white/[0.04] hover:text-white disabled:cursor-default disabled:opacity-40"
             >
               Passer
             </button>

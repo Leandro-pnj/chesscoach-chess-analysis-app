@@ -393,6 +393,8 @@ describe("Chess.com API client", () => {
         archives: [
           "https://api.chess.com/pub/player/alice/games/2024/01",
           "https://evil.example/pub/player/alice/games/2024/02",
+          "http://api.chess.com/pub/player/alice/games/2024/03",
+          "https://user:pass@api.chess.com/pub/player/alice/games/2024/04",
         ],
       })
     );
@@ -403,6 +405,18 @@ describe("Chess.com API client", () => {
     await expect(client.getArchives("alice")).resolves.toEqual([
       "https://api.chess.com/pub/player/alice/games/2024/01",
     ]);
+  });
+
+  it("rejects non-HTTPS archive URLs before requesting them", async () => {
+    const fetchImpl = vi.fn();
+    const client = new ChessComClient({
+      gapMs: 0,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    await expect(
+      client.getMonthGames("http://api.chess.com/pub/player/alice/games/2024/01")
+    ).rejects.toMatchObject({ code: "invalid" });
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });
 

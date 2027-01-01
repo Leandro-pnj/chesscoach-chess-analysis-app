@@ -147,7 +147,7 @@ function moveHint(
   const move = uciToMove(fen, line.uci);
   const evalCp = toWhiteCp(line.scoreSide, turn);
   const bestWhite = toWhiteCp(bestSideCp, turn);
-  const isBest = Math.abs(line.scoreSide - bestSideCp) < 0.5 && rank === 1;
+  const isBest = Math.abs(line.scoreSide - bestSideCp) < 0.5;
   return {
     san: move?.san ?? line.uci,
     from: line.uci.slice(0, 2),

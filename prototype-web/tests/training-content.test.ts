@@ -224,6 +224,7 @@ describe("random endgames", () => {
     const game = new Chess(scenario.fen);
     expect(game.turn()).toBe(scenario.strongColor);
     expect(game.isCheck()).toBe(false);
+    expect(opponentInCheck(scenario.fen)).toBe(false);
     expect(game.isGameOver()).toBe(false);
   });
 });

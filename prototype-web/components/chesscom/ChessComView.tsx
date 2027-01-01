@@ -187,6 +187,8 @@ export default function ChessComView({
   const loadTokenRef = useRef(0);
   const cancelRef = useRef(false);
   const analysisRunningRef = useRef(false);
+  const analysisRunRef = useRef(0);
+  const lastRequestedRef = useRef("");
   const didAutoLoadRef = useRef(false);
   const onIdentityChangeRef = useRef(onIdentityChange);
   onIdentityChangeRef.current = onIdentityChange;
@@ -202,6 +204,7 @@ export default function ChessComView({
         setError("Entrez votre pseudo Chess.com pour charger vos parties.");
         return;
       }
+      lastRequestedRef.current = clean;
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
@@ -260,6 +263,8 @@ export default function ChessComView({
       abortRef.current?.abort();
       profilesAbortRef.current?.abort();
       if (analysisRunningRef.current) {
+        analysisRunRef.current += 1;
+        analysisRunningRef.current = false;
         cancelRef.current = true;
         EngineManager.get().cancelReview();
       }
@@ -278,14 +283,16 @@ export default function ChessComView({
   };
 
   const refresh = () => {
-    if (username) void load(username, { months });
+    const clean = (lastRequestedRef.current || username).trim();
+    if (clean) void load(clean, { months });
   };
 
   const loadMore = () => {
-    if (!username || loadingMore) return;
+    const clean = (lastRequestedRef.current || username).trim();
+    if (!clean || loadingMore) return;
     const nextMonths = months + 3;
     setMonths(nextMonths);
-    void load(username, { months: nextMonths, append: true });
+    void load(clean, { months: nextMonths, append: true });
   };
 
   const openGame = (
@@ -333,9 +340,20 @@ export default function ChessComView({
     options: { openReviewOnDone?: boolean } = {}
   ) => {
     const selection = selectionOverride ?? selectedRef.current;
-    if (!selection || analysisRunningRef.current) return;
+    if (!selection) return;
+    if (analysisRunningRef.current) {
+      // A previous review is still unwinding (cancelled or replaced): stop it
+      // so it cannot post stale progress or results for this selection.
+      cancelRef.current = true;
+      EngineManager.get().cancelReview();
+    }
+    const runToken = ++analysisRunRef.current;
     cancelRef.current = false;
     analysisRunningRef.current = true;
+    const isCurrent = () =>
+      runToken === analysisRunRef.current &&
+      !cancelRef.current &&
+      selectedRef.current?.game.id === selection.game.id;
     setAnalysisState("running");
     setAnalysisError(null);
     setProgress(0);
@@ -348,13 +366,13 @@ export default function ChessComView({
         userElo: settings.userElo,
         userColor: userColorForGame(selection.game, username) ?? "w",
         onProgress: (value, label) => {
-          if (cancelRef.current || selectedRef.current?.game.id !== selection.game.id) return;
+          if (!isCurrent()) return;
           setProgress(value);
           setProgressLabel(label);
         },
-        isCancelled: () => cancelRef.current,
+        isCancelled: () => cancelRef.current || runToken !== analysisRunRef.current,
       });
-      if (cancelRef.current || selectedRef.current?.game.id !== selection.game.id) return;
+      if (!isCurrent()) return;
       setReview(result);
       setAnalysisState("done");
       setReviewPly(1);
@@ -364,6 +382,7 @@ export default function ChessComView({
       if (options.openReviewOnDone ?? true) setScreen("review");
       onNotify("Bilan prêt", "success");
     } catch (caught) {
+      if (runToken !== analysisRunRef.current) return;
       if (caught instanceof CancelledGameError) {
         setAnalysisState("idle");
         setProgress(0);
@@ -371,22 +390,26 @@ export default function ChessComView({
         onNotify("Analyse annulée", "info");
         return;
       }
+      if (cancelRef.current || selectedRef.current?.game.id !== selection.game.id) return;
       const message = caught instanceof Error ? caught.message : "Analyse de la partie impossible.";
       setAnalysisState("error");
       setAnalysisError(message);
       onNotify(message, "error");
     } finally {
-      analysisRunningRef.current = false;
+      if (runToken === analysisRunRef.current) analysisRunningRef.current = false;
     }
   };
 
   const cancelAnalysis = () => {
     if (!analysisRunningRef.current) return;
+    analysisRunningRef.current = false;
+    analysisRunRef.current += 1;
     cancelRef.current = true;
     EngineManager.get().cancelReview();
     setAnalysisState("idle");
     setProgress(0);
     setProgressLabel("Préparation de l'analyse…");
+    onNotify("Analyse annulée", "info");
   };
 
   const backToList = () => {

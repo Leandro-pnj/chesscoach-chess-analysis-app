@@ -55,7 +55,7 @@ const RANDOM_MATERIALS: RandomMaterial[] = [
 const ENDGAME_FALLBACK: Omit<EndgameScenario, "id"> = {
   name: "Dame contre roi seul",
   description: "Matez le roi seul avec votre dame et votre roi. Attention au pat.",
-  fen: "8/8/8/4k3/8/8/4Q3/4K3 w - - 0 1",
+  fen: "8/8/8/4k3/8/8/3Q4/4K3 w - - 0 1",
   strongColor: "w",
 };
 

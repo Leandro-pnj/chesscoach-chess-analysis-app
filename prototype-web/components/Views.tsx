@@ -500,9 +500,12 @@ export function TrainingView({
     setClassifying(false);
     if (!sessionActive) {
       setSessionActive(true);
-      const nextStats = { ...stats, sessions: stats.sessions + 1, lastAt: Date.now() };
-      setStats(nextStats);
-      saveTrainingStats(nextStats);
+      const now = Date.now();
+      setStats((previous) => {
+        const nextStats = { ...previous, sessions: previous.sessions + 1, lastAt: now };
+        saveTrainingStats(nextStats);
+        return nextStats;
+      });
     }
   };
 
@@ -551,30 +554,37 @@ export function TrainingView({
       };
       setResult(nextResult);
       const isBest = analysis.played.uci === analysis.best.uci;
-      const nextStats: TrainingStats = {
-        ...stats,
-        positions: stats.positions + 1,
-        best: stats.best + (isBest ? 1 : 0),
-        lastAt: Date.now(),
-        history: [
-          ...stats.history,
-          {
-            classification: analysis.classification.key,
-            label: analysis.classification.label,
-            san: playedSan,
-            at: Date.now(),
-            fen: exerciseFen,
-            bestSan: analysis.best.san,
-            lossCp: analysis.lossCp,
-            userElo,
-          },
-        ].slice(-40),
-      };
-      setStats(nextStats);
-      saveTrainingStats(nextStats);
+      const now = Date.now();
+      setStats((previous) => {
+        const nextStats: TrainingStats = {
+          ...previous,
+          positions: previous.positions + 1,
+          best: previous.best + (isBest ? 1 : 0),
+          lastAt: now,
+          history: [
+            ...previous.history,
+            {
+              classification: analysis.classification.key,
+              label: analysis.classification.label,
+              san: playedSan,
+              at: now,
+              fen: exerciseFen,
+              bestSan: analysis.best.san,
+              lossCp: analysis.lossCp,
+              userElo,
+            },
+          ].slice(-40),
+        };
+        saveTrainingStats(nextStats);
+        return nextStats;
+      });
     } catch (cause) {
       if (cause instanceof CancelledError) return;
       if (token !== tokenRef.current) return;
+      // The classification failed: put the board back on the exercise position
+      // so the next move is validated against the FEN actually shown.
+      setPlayedFen(null);
+      setLastMove(null);
       setError(cause instanceof Error ? cause.message : "Classification impossible.");
     } finally {
       if (token === tokenRef.current) setClassifying(false);

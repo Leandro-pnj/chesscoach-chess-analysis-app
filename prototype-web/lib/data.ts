@@ -50,13 +50,59 @@ export interface ImportedGame {
 
 export const GAMES_KEY = "chesscoach.games.v1";
 
+function textOr(value: unknown, fallback: string): string {
+  return typeof value === "string" && value.trim() ? value.trim() : fallback;
+}
+
+function optionalText(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+function optionalNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function nonNegativeInt(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(0, Math.round(value))
+    : 0;
+}
+
 export function loadGames(): ImportedGame[] {
   if (typeof localStorage === "undefined") return [];
   try {
     const raw = localStorage.getItem(GAMES_KEY);
     if (!raw) return [];
-    const parsed = JSON.parse(raw) as ImportedGame[];
-    return Array.isArray(parsed) ? parsed.filter((game) => game && game.pgn && game.id) : [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const games: ImportedGame[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const game = item as Record<string, unknown>;
+      const id = typeof game.id === "string" ? game.id.trim() : "";
+      const pgn = typeof game.pgn === "string" ? game.pgn : "";
+      if (!id || !pgn.trim()) continue;
+      games.push({
+        id,
+        white: textOr(game.white, "Blancs"),
+        black: textOr(game.black, "Noirs"),
+        whiteElo: optionalNumber(game.whiteElo),
+        blackElo: optionalNumber(game.blackElo),
+        event: textOr(game.event, "Partie importée"),
+        date: textOr(game.date, ""),
+        moves: nonNegativeInt(game.moves),
+        result: textOr(game.result, "*"),
+        status: game.status === "analysée" ? "analysée" : "importée",
+        type: game.type === "daily" ? "daily" : "live",
+        url: textOr(game.url, ""),
+        pgn,
+        opening: optionalText(game.opening),
+        timeControl: optionalText(game.timeControl),
+        termination: optionalText(game.termination),
+        importedAt: nonNegativeInt(game.importedAt),
+      });
+    }
+    return games;
   } catch {
     return [];
   }

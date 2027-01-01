@@ -68,6 +68,18 @@ describe("error review store", () => {
     expect(loadErrorReviewStore().resolvedErrorKeys).toEqual([]);
   });
 
+  it("drops malformed per-game error counts", () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        reviewedGameIds: [],
+        gameErrorCounts: { "7": "two", "8": -3, "9": 2.6, "10": null },
+        resolvedErrorKeys: [],
+      })
+    );
+    expect(loadErrorReviewStore().gameErrorCounts).toEqual({ "9": 3 });
+  });
+
   it("builds unambiguous keys and counts only the matching game", () => {
     expect(errorReviewKey("12", 4)).toBe("12:4");
     const store = {

@@ -202,6 +202,25 @@ export function mapApiGame(raw: ApiGame, status: "en-cours" | "terminee"): Chess
 }
 
 /**
+ * Only HTTPS archive URLs from the public Chess.com API without embedded
+ * credentials may be fetched; the JSON response is untrusted input.
+ */
+function isPublicChessComArchive(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return (
+      parsed.protocol === "https:" &&
+      !parsed.username &&
+      !parsed.password &&
+      parsed.hostname === "api.chess.com" &&
+      parsed.pathname.startsWith("/pub/player/")
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Small client for the public Chess.com API. No authentication is required.
  * Every request accepts an AbortSignal so a new username or a screen change
  * can cancel the previous work.
@@ -358,25 +377,18 @@ export class ChessComClient {
       `${this.baseUrl}/player/${encodeURIComponent(clean.toLowerCase())}/games/archives`,
       signal
     );
-    return (data.archives ?? []).filter((url) => {
-      if (typeof url !== "string") return false;
-      try {
-        const parsed = new URL(url);
-        return parsed.hostname === "api.chess.com" && parsed.pathname.startsWith("/pub/player/");
-      } catch {
-        return false;
-      }
-    });
+    return (data.archives ?? []).filter(
+      (url): url is string => typeof url === "string" && isPublicChessComArchive(url)
+    );
   }
 
   async getMonthGames(archiveUrl: string, signal?: AbortSignal): Promise<ChessComGame[]> {
-    let parsed: URL;
     try {
-      parsed = new URL(archiveUrl);
+      new URL(archiveUrl);
     } catch {
       throw new ChessComError("invalid", "URL d'archive Chess.com invalide.");
     }
-    if (parsed.hostname !== "api.chess.com" || !parsed.pathname.startsWith("/pub/player/")) {
+    if (!isPublicChessComArchive(archiveUrl)) {
       throw new ChessComError("invalid", "URL d'archive Chess.com non autorisée.");
     }
     const data = await this.request<ApiGamesResponse>(archiveUrl, signal);
