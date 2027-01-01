@@ -144,6 +144,8 @@ describe("Chess.com PGN", () => {
     expect(extractMoveClocks(PGN, 6)).toEqual([597, 598, 590, 592, 580, 585]);
     expect(formatClock(587)).toBe("9:47");
     expect(formatClock(9.5)).toBe("0:09.5");
+    expect(formatClock(2.3)).toBe("0:02.3");
+    expect(formatClock(0.1)).toBe("0:00.1");
     expect(formatClock(null)).toBe("—");
   });
 

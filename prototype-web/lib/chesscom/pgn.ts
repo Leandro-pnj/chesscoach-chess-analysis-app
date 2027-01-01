@@ -223,8 +223,11 @@ export function formatClock(seconds: number | null | undefined): string {
     const secs = Math.floor(total % 60);
     return `${minutes}:${String(secs).padStart(2, "0")}`;
   }
-  const whole = Math.floor(total);
-  const tenths = Math.floor((total - whole) * 10);
+  // Compute tenths from an integer count to avoid binary floating-point
+  // truncation (2.3 * 10 can land at 22.999999 and display 0:02.2).
+  const totalTenths = Math.floor(total * 10 + 1e-6);
+  const whole = Math.floor(totalTenths / 10);
+  const tenths = totalTenths % 10;
   return `0:${String(whole).padStart(2, "0")}${tenths ? `.${tenths}` : ""}`;
 }
 
