@@ -486,7 +486,7 @@ export default function ErrorBandsExercise({
   const playDrillMove = (from: string, to: string) => {
     if (!drill || drill.solved) return;
     const move = moveFromFen(drill.fen, from, to);
-    if (!move.ok || !move.uci) {
+    if (!move.ok || !move.fen || !move.uci) {
       setDrill({ ...drill, message: { text: move.error ?? "Coup illégal.", tone: "error" } });
       return;
     }
