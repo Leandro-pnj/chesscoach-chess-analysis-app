@@ -455,5 +455,5 @@ export function buildCoachExplanation(ctx: CoachContext): CoachExplanation {
 export function openingLine(openingName?: string, firstMoveSan?: string): string | undefined {
   if (!openingName) return undefined;
   if (!firstMoveSan) return openingName;
-  return `${openingName} with 1.${firstMoveSan}`;
+  return `${openingName} (1.${firstMoveSan})`;
 }

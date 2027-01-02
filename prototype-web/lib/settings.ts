@@ -133,8 +133,7 @@ export function normalizeSettings(input: Partial<AppSettings>): AppSettings {
       merged.errorReplayDuration,
       1,
       10,
-      DEFAULT_SETTINGS.errorReplayDuration,
-      true
+      DEFAULT_SETTINGS.errorReplayDuration
     ),
     errorClassifications: normalizeErrorClassifications(merged.errorClassifications),
     errorGameCount: clampNumber(

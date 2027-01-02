@@ -186,6 +186,18 @@ export function lessonCategory(fen: string, userColor: Color): CoachCategory | n
   return null;
 }
 
+function turnOfFen(fen: string): Color {
+  return fen.split(" ")[1] === "b" ? "b" : "w";
+}
+
+/** True when a snapshot can restore a position where the user is to move. */
+export function hasSnapshotForUser<T extends { fen: string }>(
+  snapshots: readonly T[],
+  userColor: Color
+): boolean {
+  return snapshots.some((snapshot) => turnOfFen(snapshot.fen) === userColor);
+}
+
 /**
  * Take the most recent snapshot where it is the user's turn. A coach reply can
  * have pushed a snapshot after the user's move; restoring that snapshot would
@@ -198,8 +210,7 @@ export function popSnapshotForUser<T extends { fen: string }>(
   const remaining = [...snapshots];
   while (remaining.length) {
     const candidate = remaining.pop() as T;
-    const turn: Color = candidate.fen.split(" ")[1] === "b" ? "b" : "w";
-    if (turn === userColor) return { snapshot: candidate, remaining };
+    if (turnOfFen(candidate.fen) === userColor) return { snapshot: candidate, remaining };
   }
   return { snapshot: null, remaining: [] };
 }

@@ -374,6 +374,15 @@ export async function analyzeChessComGame(
     w: thresholdsForElo(whiteElo),
     b: thresholdsForElo(blackElo),
   };
+  // Find the last book move before assembling explanations so that move gets
+  // the "last theoretical move" wording from the start.
+  let lastBookIndex = 0;
+  for (let index = 1; index < parsed.history.length; index += 1) {
+    const entry = parsed.history[index];
+    const before = analyses[index - 1];
+    const uci = entry.uci ?? `${entry.from ?? ""}${entry.to ?? ""}`;
+    if (uci && isBookMove(before.fen, uci)) lastBookIndex = index;
+  }
   let previous: ReviewedMove | undefined;
 
   for (let index = 1; index < parsed.history.length; index += 1) {
@@ -413,7 +422,7 @@ export async function analyzeChessComGame(
       after,
       classification,
       isBook,
-      isLastBook: false,
+      isLastBook: index === lastBookIndex,
       accuracy: moveAccuracy(before.evalCp, after.evalCp, color),
       userColor,
       isSacrifice: sacrifice,
@@ -421,9 +430,6 @@ export async function analyzeChessComGame(
     moves.push(move);
     previous = move;
   }
-
-  const lastBook = [...moves].reverse().find((move) => move.isBook);
-  if (lastBook) lastBook.isLastBook = true;
 
   const evalSeries: EvalPoint[] = analyses.map((analysis, index) => ({
     ply: index,

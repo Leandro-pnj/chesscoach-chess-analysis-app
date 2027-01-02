@@ -219,7 +219,7 @@ const TEMPLATES: Record<CoachCategory, string[]> = {
   ],
   coachCastle: [
     "Le roi se met au chaud, la tour entre en jeu. Roque !",
-    "Je roque : sécurité d'abord, politics ensuite.",
+    "Je roque : la sécurité d'abord, la politique ensuite.",
     "Roi à l'abri, tours connectées. La base est saine.",
   ],
   coachCenter: [

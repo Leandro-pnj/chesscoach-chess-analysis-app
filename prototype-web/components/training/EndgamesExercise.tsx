@@ -49,6 +49,8 @@ export default function EndgamesExercise({
   const [hint, setHint] = useState<{ from: string; to: string; san: string } | null>(null);
   const [hintLoading, setHintLoading] = useState(false);
   const tokenRef = useRef(0);
+  // A scenario only counts once as a win, even when replayed from the start.
+  const winCountedRef = useRef(false);
 
   useEffect(() => {
     return () => {
@@ -58,8 +60,9 @@ export default function EndgamesExercise({
 
   const targets = finished || engineThinking ? [] : legalTargets(boardFen, selectedSquare);
 
-  const reset = (next: EndgameScenario, text: string) => {
+  const reset = (next: EndgameScenario, text: string, keepWinCounted = false) => {
     tokenRef.current += 1;
+    if (!keepWinCounted) winCountedRef.current = false;
     setScenario(next);
     setBoardFen(next.fen);
     setLastMove(null);
@@ -81,7 +84,7 @@ export default function EndgamesExercise({
   };
 
   const restart = (next: EndgameScenario) => {
-    reset(next, "Même position, on reprend. À vous de jouer.");
+    reset(next, "Même position, on reprend. À vous de jouer.", true);
   };
 
   const finish = (nextOutcome: "win" | "draw" | "loss", text: string, tone: MessageTone) => {
@@ -89,7 +92,10 @@ export default function EndgamesExercise({
     setOutcome(nextOutcome);
     setEngineThinking(false);
     setMessage({ text, tone });
-    if (nextOutcome === "win") setWins((current) => current + 1);
+    if (nextOutcome === "win" && !winCountedRef.current) {
+      winCountedRef.current = true;
+      setWins((current) => current + 1);
+    }
   };
 
   const engineReply = async (fen: string, token: number) => {

@@ -101,7 +101,14 @@ function serveStatic(request, response) {
     response.end();
     return;
   }
-  createReadStream(filePath).pipe(response);
+  const stream = createReadStream(filePath);
+  // A file removed or unreadable between existsSync and opening the stream
+  // must not crash the process with an unhandled 'error' event.
+  stream.on("error", () => {
+    if (response.headersSent) response.destroy();
+    else sendJson(response, 500, { error: "Erreur interne" });
+  });
+  stream.pipe(response);
 }
 
 const server = http.createServer((request, response) => {

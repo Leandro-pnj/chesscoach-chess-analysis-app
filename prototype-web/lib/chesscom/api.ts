@@ -104,8 +104,22 @@ export interface ChessComClientOptions {
   timeoutMs?: number;
 }
 
+function optionalString(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed || undefined;
+}
+
+function optionalFiniteNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function arrayOrEmpty<T>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as T[]) : [];
+}
+
 function countryCodeFromUrl(url?: string): string | undefined {
-  if (!url) return undefined;
+  if (typeof url !== "string" || !url) return undefined;
   const code = url.split("/").filter(Boolean).pop();
   return code && /^[A-Za-z]{2}$/.test(code) ? code.toUpperCase() : undefined;
 }
@@ -127,7 +141,6 @@ function validateUsername(username: string): string {
 
 /** A player URL or username string, as returned for ongoing daily games. */
 function usernameFromRef(raw: ApiPlayerRef | string | undefined): string | undefined {
-  if (!raw) return undefined;
   if (typeof raw === "string") {
     const value = raw.trim();
     if (!value) return undefined;
@@ -139,7 +152,8 @@ function usernameFromRef(raw: ApiPlayerRef | string | undefined): string | undef
       return value;
     }
   }
-  return raw.username?.trim() || undefined;
+  if (!raw || typeof raw !== "object") return undefined;
+  return optionalString(raw.username);
 }
 
 function mapPlayer(
@@ -149,55 +163,72 @@ function mapPlayer(
   side: "White" | "Black"
 ): ChessComPlayer {
   const apiName = usernameFromRef(raw);
-  const pgnName = headers[side]?.trim() || undefined;
+  const pgnName = optionalString(headers[side]);
   const pgnElo = Number(headers[`${side}Elo`]);
+  const rawObject = raw && typeof raw === "object" ? raw : undefined;
+  const rawRating = rawObject?.rating;
   const rating =
-    typeof raw === "object" && typeof raw.rating === "number"
-      ? raw.rating
+    typeof rawRating === "number" && Number.isFinite(rawRating)
+      ? rawRating
       : Number.isFinite(pgnElo) && pgnElo > 0
         ? pgnElo
         : undefined;
   return {
     // Archives expose canonical usernames; ongoing daily games expose URLs, so
     // the PGN header keeps the real capitalisation of the player name.
-    username: (typeof raw === "object" ? apiName : pgnName || apiName) || fallback,
+    username: (rawObject ? apiName : pgnName || apiName) || fallback,
     rating,
-    result: typeof raw === "object" ? raw.result : undefined,
+    result: optionalString(rawObject?.result),
   };
 }
 
 export function mapApiGame(raw: ApiGame, status: "en-cours" | "terminee"): ChessComGame {
-  const headers = raw.pgn ? pgnHeaders(raw.pgn) : {};
-  const white = mapPlayer(raw.white, "Blancs", headers, "White");
-  const black = mapPlayer(raw.black, "Noirs", headers, "Black");
-  const ended = typeof raw.end_time === "number" && raw.end_time > 0;
+  const source =
+    raw && typeof raw === "object" && !Array.isArray(raw) ? raw : ({} as ApiGame);
+  const pgn = typeof source.pgn === "string" ? source.pgn : "";
+  const headers = pgn ? pgnHeaders(pgn) : {};
+  const white = mapPlayer(source.white, "Blancs", headers, "White");
+  const black = mapPlayer(source.black, "Noirs", headers, "Black");
+  const endTime = optionalFiniteNumber(source.end_time);
+  const startTime = optionalFiniteNumber(source.start_time);
+  const ended = endTime !== undefined && endTime > 0;
   const result = !ended
     ? "*"
-    : typeof raw.white === "object" && raw.white?.result === "win"
+    : typeof source.white === "object" && source.white?.result === "win"
       ? "1-0"
-      : typeof raw.black === "object" && raw.black?.result === "win"
+      : typeof source.black === "object" && source.black?.result === "win"
         ? "0-1"
         : "½–½";
+  const url = optionalString(source.url) ?? "";
+  const urlId = url ? url.split("/").filter(Boolean).pop() : undefined;
+  const timeControl = optionalString(source.time_control) ?? optionalString(headers.TimeControl);
+  const eco = optionalString(source.eco);
   return {
-    id: raw.uuid ?? raw.url?.split("/").filter(Boolean).pop() ?? `${white.username}-${black.username}-${raw.end_time ?? raw.start_time ?? 0}`,
-    url: raw.url ?? "",
-    pgn: raw.pgn ?? "",
+    id:
+      optionalString(source.uuid) ??
+      urlId ??
+      `${white.username}-${black.username}-${endTime ?? startTime ?? 0}`,
+    url,
+    pgn,
     white,
     black,
-    timeControl: raw.time_control ?? headers.TimeControl,
-    timeClass: raw.time_class ?? (headers.TimeControl?.includes("/") ? "daily" : undefined),
-    rated: Boolean(raw.rated),
-    endTime: raw.end_time,
-    startTime: raw.start_time,
+    timeControl,
+    timeClass: optionalString(source.time_class) ?? (timeControl?.includes("/") ? "daily" : undefined),
+    rated: source.rated === true,
+    endTime,
+    startTime,
     status,
     result,
-    opening: openingNameFromUrl(raw.eco) ?? openingNameFromUrl(headers.ECOUrl) ?? headers.Opening?.trim(),
-    eco: raw.eco ?? headers.ECOUrl,
-    rules: raw.rules,
-    turn: raw.turn === "white" ? "w" : raw.turn === "black" ? "b" : undefined,
-    fen: raw.fen,
-    moveBy: raw.move_by,
-    lastActivity: raw.last_activity,
+    opening:
+      openingNameFromUrl(eco) ??
+      openingNameFromUrl(headers.ECOUrl) ??
+      optionalString(headers.Opening),
+    eco: eco ?? headers.ECOUrl,
+    rules: optionalString(source.rules),
+    turn: source.turn === "white" ? "w" : source.turn === "black" ? "b" : undefined,
+    fen: optionalString(source.fen),
+    moveBy: optionalFiniteNumber(source.move_by),
+    lastActivity: optionalFiniteNumber(source.last_activity),
   };
 }
 
@@ -345,39 +376,51 @@ export class ChessComClient {
 
   async getPlayer(username: string, signal?: AbortSignal): Promise<ChessComProfile> {
     const clean = validateUsername(username);
-    const profile = await this.request<ApiProfile>(
+    const profile = await this.request<ApiProfile | null>(
       `${this.baseUrl}/player/${encodeURIComponent(clean.toLowerCase())}`,
       signal
     );
+    if (!profile || typeof profile !== "object" || Array.isArray(profile)) {
+      throw new ChessComError("invalid", "Réponse Chess.com inattendue.");
+    }
     return {
-      username: profile.username?.trim() || clean,
-      name: profile.name?.trim() || undefined,
-      avatar: profile.avatar || undefined,
-      countryCode: countryCodeFromUrl(profile.country),
-      url: profile.url,
-      title: profile.title,
+      username: optionalString(profile.username) || clean,
+      name: optionalString(profile.name),
+      avatar: optionalString(profile.avatar),
+      countryCode: countryCodeFromUrl(optionalString(profile.country)),
+      url: optionalString(profile.url),
+      title: optionalString(profile.title),
     };
   }
 
   async getCurrentGames(username: string, signal?: AbortSignal): Promise<ChessComGame[]> {
     const clean = validateUsername(username);
-    const data = await this.request<ApiGamesResponse>(
+    const data = await this.request<ApiGamesResponse | null>(
       `${this.baseUrl}/player/${encodeURIComponent(clean.toLowerCase())}/games`,
       signal
     );
-    return (data.games ?? [])
-      .filter((game) => game && game.pgn && !game.end_time && (game.rules ?? "chess") === "chess")
+    return arrayOrEmpty<ApiGame>(data?.games)
+      .filter(
+        (game) =>
+          game &&
+          typeof game === "object" &&
+          !Array.isArray(game) &&
+          typeof game.pgn === "string" &&
+          game.pgn.trim().length > 0 &&
+          !game.end_time &&
+          (game.rules ?? "chess") === "chess"
+      )
       .map((game) => mapApiGame(game, "en-cours"))
       .sort((a, b) => (b.startTime ?? 0) - (a.startTime ?? 0));
   }
 
   async getArchives(username: string, signal?: AbortSignal): Promise<string[]> {
     const clean = validateUsername(username);
-    const data = await this.request<ApiArchivesResponse>(
+    const data = await this.request<ApiArchivesResponse | null>(
       `${this.baseUrl}/player/${encodeURIComponent(clean.toLowerCase())}/games/archives`,
       signal
     );
-    return (data.archives ?? []).filter(
+    return arrayOrEmpty<string>(data?.archives).filter(
       (url): url is string => typeof url === "string" && isPublicChessComArchive(url)
     );
   }
@@ -391,9 +434,17 @@ export class ChessComClient {
     if (!isPublicChessComArchive(archiveUrl)) {
       throw new ChessComError("invalid", "URL d'archive Chess.com non autorisée.");
     }
-    const data = await this.request<ApiGamesResponse>(archiveUrl, signal);
-    return (data.games ?? [])
-      .filter((game) => game && game.end_time && (game.rules ?? "chess") === "chess")
+    const data = await this.request<ApiGamesResponse | null>(archiveUrl, signal);
+    return arrayOrEmpty<ApiGame>(data?.games)
+      .filter(
+        (game) =>
+          game &&
+          typeof game === "object" &&
+          !Array.isArray(game) &&
+          typeof game.end_time === "number" &&
+          game.end_time > 0 &&
+          (game.rules ?? "chess") === "chess"
+      )
       .map((game) => mapApiGame(game, "terminee"))
       .sort((a, b) => (b.endTime ?? 0) - (a.endTime ?? 0));
   }
@@ -408,7 +459,8 @@ export class ChessComClient {
     signal?: AbortSignal
   ): Promise<{ games: ChessComGame[]; archives: string[]; errors: string[] }> {
     const archives = await this.getArchives(username, signal);
-    const selected = archives.slice(-Math.max(1, months));
+    const monthCount = Number.isFinite(months) ? Math.max(1, Math.floor(months)) : 1;
+    const selected = archives.slice(-monthCount);
     const games: ChessComGame[] = [];
     const errors: string[] = [];
     for (const url of selected) {

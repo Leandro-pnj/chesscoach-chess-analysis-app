@@ -62,6 +62,12 @@ describe("formatEval", () => {
     expect(formatEval(95_000)).toBe("#");
   });
 
+  it("keeps large non-mate scores as pawns instead of a mate sign", () => {
+    expect(formatEval(12_000)).toBe("+120.0");
+    expect(formatEval(-12_000)).toBe("−120.0");
+    expect(formatEvalBadge(12_000)).toBe(formatEval(12_000));
+  });
+
   it("treats mate 0 (mate delivered) as a finished game", () => {
     expect(formatEval(100_000, true, 0)).toBe("#");
     expect(formatEval(-100_000, true, 0)).toBe("−#");

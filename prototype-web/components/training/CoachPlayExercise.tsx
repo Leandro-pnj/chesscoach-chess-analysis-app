@@ -36,6 +36,7 @@ import {
   coachStyle,
   findPhaseDecision,
   hangingPieces,
+  hasSnapshotForUser,
   lessonCategory,
   moodForCategory,
   narrationCategory,
@@ -957,6 +958,7 @@ export default function CoachPlayExercise({
 
   const turn = (fen.split(" ")[1] === "b" ? "b" : "w") as Color;
   const canPlay = phase === "playing" && turn === userColor && !thinking && !prompt && !rejection;
+  const canUndo = hasSnapshotForUser(snapshots, userColor);
   const targets = canPlay ? legalTargets(fen, selected) : [];
 
   const handleSquareClick = (square: string) => {
@@ -995,14 +997,14 @@ export default function CoachPlayExercise({
   };
 
   const undo = () => {
-    if (phase !== "playing" || thinking || snapshots.length === 0) return;
+    if (phase !== "playing" || thinking || !canUndo) return;
+    const { snapshot, remaining } = popSnapshotForUser(snapshots, userColor);
+    if (!snapshot) return;
     if (findRef.current) {
       findRef.current = null;
       setFindPhase(null);
       setThreatSquare(null);
     }
-    const { snapshot, remaining } = popSnapshotForUser(snapshots, userColor);
-    if (!snapshot) return;
     restoreSnapshot(snapshot, remaining);
     say("userTookBack", {}, { immediate: true });
   };
@@ -1477,7 +1479,7 @@ export default function CoachPlayExercise({
                 <button
                   type="button"
                   onClick={undo}
-                  disabled={phase !== "playing" || thinking || snapshots.length === 0}
+                  disabled={phase !== "playing" || thinking || !canUndo}
                   className="btn-ghost flex h-9 items-center justify-center gap-1.5 rounded-lg px-2 text-[10px] font-bold disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <Undo2 size={13} /> Annuler

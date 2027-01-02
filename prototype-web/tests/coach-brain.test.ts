@@ -6,6 +6,7 @@ import {
   coachStyle,
   findPhaseDecision,
   hangingPieces,
+  hasSnapshotForUser,
   lessonCategory,
   moodForCategory,
   narrationCategory,
@@ -221,6 +222,19 @@ describe("findPhaseDecision", () => {
       random: () => 0.1,
     });
     expect(start).toBe(false);
+  });
+});
+
+describe("hasSnapshotForUser", () => {
+  const fenFor = (turn: "w" | "b") => `8/8/8/8/8/8/8/4K2k ${turn} - - 0 1`;
+
+  it("detects whether an undo can restore a position where the user moves", () => {
+    expect(hasSnapshotForUser([{ fen: fenFor("w") }], "b")).toBe(false);
+    expect(hasSnapshotForUser([{ fen: fenFor("w") }], "w")).toBe(true);
+    expect(
+      hasSnapshotForUser([{ fen: fenFor("w") }, { fen: fenFor("b") }], "b")
+    ).toBe(true);
+    expect(hasSnapshotForUser([], "w")).toBe(false);
   });
 });
 

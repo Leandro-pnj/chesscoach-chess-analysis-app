@@ -1338,6 +1338,8 @@ export default function App() {
       // The Chess.com tab owns its review shortcuts; do not navigate the
       // hidden position analysis behind it.
       if (view !== "analyse") return;
+      // A modal owns the keyboard while it is open.
+      if (settingsOpen || guideOpen || fenEditorOpen) return;
       const target = event.target as HTMLElement | null;
       const typing =
         target?.tagName === "INPUT" ||
@@ -1351,6 +1353,8 @@ export default function App() {
         return;
       }
       if (typing) return;
+      // Browser shortcuts such as Ctrl/Cmd+F must not flip the board.
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key.toLowerCase() === "f") {
         setOrientation((current) => (current === "w" ? "b" : "w"));
       }

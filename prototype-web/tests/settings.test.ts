@@ -93,6 +93,15 @@ describe("settings normalization", () => {
     expect(normalized.errorGameCount).toBe(DEFAULT_SETTINGS.errorGameCount);
   });
 
+  it("keeps half-second error replay durations across persistence", () => {
+    const normalized = normalizeSettings({ errorReplayDuration: 1.5 });
+    expect(normalized.errorReplayDuration).toBe(1.5);
+    expect(normalizeSettings({ errorReplayDuration: 0.2 }).errorReplayDuration).toBe(1);
+    expect(normalizeSettings({ errorReplayDuration: 12 }).errorReplayDuration).toBe(10);
+    saveSettings({ ...DEFAULT_SETTINGS, errorReplayDuration: 2.5 });
+    expect(loadSettings().errorReplayDuration).toBe(2.5);
+  });
+
   it("keeps the three error types the trainer can replay", () => {
     expect(DEFAULT_SETTINGS.errorClassifications).toEqual(["BLUNDER", "MISTAKE", "MISSED"]);
     expect(

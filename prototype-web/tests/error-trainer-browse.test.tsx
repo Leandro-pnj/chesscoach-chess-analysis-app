@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Chess } from "chess.js";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import ErrorTrainer from "../components/chesscom/ErrorTrainer";
 import { errorsFromReview } from "../lib/chesscom/errorReview";
 import type {
@@ -44,15 +44,20 @@ function stats(color: "w" | "b"): PlayerReviewStats {
 }
 
 /** 1.e4 e5 2.Nf3 Nc6, with 2.Nf3 flagged as the error to correct. */
-function buildReview(): GameReview {
+function buildReview(
+  options: { gameId?: string; san?: string[]; errorPly?: number } = {}
+): GameReview {
+  const sanList = options.san ?? SAN;
+  const errorPly = options.errorPly ?? BLUNDER_PLY;
+  const gameId = options.gameId ?? "game-1";
   const chess = new Chess();
   const history: GameReview["history"] = [
     { id: "start", san: "Position initiale", fen: chess.fen() },
   ];
-  const moves: ReviewedMove[] = SAN.map((san, index) => {
+  const moves: ReviewedMove[] = sanList.map((san, index) => {
     const fenBefore = chess.fen();
     const played = chess.move(san);
-    const isError = index + 1 === BLUNDER_PLY;
+    const isError = index + 1 === errorPly;
     const uci = `${played.from}${played.to}`;
     history.push({
       id: san,
@@ -89,9 +94,11 @@ function buildReview(): GameReview {
   });
 
   const game: ChessComGame = {
-    id: "game-1",
+    id: gameId,
     url: "https://www.chess.com/game/live/1",
-    pgn: "1. e4 e5 2. Nf3 Nc6",
+    pgn: sanList
+      .map((san, index) => (index % 2 === 0 ? `${index / 2 + 1}. ${san}` : san))
+      .join(" "),
     white: { username: "Alice", rating: 1500 },
     black: { username: "Bob", rating: 1600 },
     rated: true,
@@ -122,10 +129,10 @@ function buildReview(): GameReview {
   };
 }
 
-function renderTrainer() {
-  const errors = errorsFromReview(buildReview(), "w");
+function renderTrainer(customErrors?: ReturnType<typeof errorsFromReview>) {
+  const errors = customErrors ?? errorsFromReview(buildReview(), "w");
   expect(errors).toHaveLength(1);
-  render(
+  return render(
     <ErrorTrainer
       errors={errors}
       onClose={() => undefined}
@@ -184,5 +191,53 @@ describe("ErrorTrainer game browsing", () => {
     fireEvent.click(screen.getByText("Revenir à l'exercice"));
     expect(square("cavalier noir sur c6")).toBeNull();
     expect(square("cavalier blanc sur g1")).not.toBeNull();
+  });
+
+  it("resets training state when a new error batch has the same length", () => {
+    const first = errorsFromReview(buildReview(), "w");
+    const second = errorsFromReview(
+      buildReview({ gameId: "game-2", san: ["d4", "d5", "c4"], errorPly: 3 }),
+      "w"
+    );
+    const { rerender } = renderTrainer(first);
+    expect(square("pion blanc sur d4")).toBeNull();
+
+    fireEvent.click(screen.getByText("Passer"));
+    expect(screen.getByText("Entraînement terminé")).toBeTruthy();
+
+    rerender(
+      <ErrorTrainer
+        errors={second}
+        onClose={() => undefined}
+        onErrorResolved={() => undefined}
+        animationsEnabled={false}
+      />
+    );
+    expect(square("pion blanc sur d4")).not.toBeNull();
+    expect(screen.queryByText("Entraînement terminé")).toBeNull();
+  });
+
+  it("keeps the demonstrated move visible for the full rounded replay cycle", () => {
+    vi.useFakeTimers();
+    try {
+      renderTrainer();
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      expect(square("cavalier blanc sur f3")).not.toBeNull();
+
+      act(() => {
+        vi.advanceTimersByTime(2899);
+      });
+      expect(square("cavalier blanc sur f3")).not.toBeNull();
+
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(square("cavalier blanc sur f3")).toBeNull();
+      expect(square("cavalier blanc sur g1")).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

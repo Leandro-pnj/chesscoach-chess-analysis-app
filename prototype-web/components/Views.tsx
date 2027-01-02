@@ -443,7 +443,7 @@ export function TrainingView({
   }, []);
 
   useEffect(() => {
-    if (!gameId && games[0]) setGameId(games[0].id);
+    if (!games.some((game) => game.id === gameId)) setGameId(games[0]?.id ?? "");
   }, [games, gameId]);
 
   const gauge = Math.min(100, Math.max(0, ((userElo - 100) / 3500) * 100));

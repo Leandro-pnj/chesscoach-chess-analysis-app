@@ -125,8 +125,12 @@ export default function ErrorTrainer({
   const animationInitTimerRef = useRef<number>(0);
   // Ref for the replay init timer (100ms delay before starting the animation).
   const replayInitTimerRef = useRef<number>(0);
-  // Track the previous error count to detect a new analysis run
-  const prevErrorCountRef = useRef(errors.length);
+  // Track the identity of the current batch (same-length replacements included).
+  const batchKey = useMemo(
+    () => errors.map((error) => `${error.game.game.id}:${error.ply}`).join("|"),
+    [errors]
+  );
+  const prevBatchKeyRef = useRef(batchKey);
   // Keep refs to the latest sets for use inside timeouts.
   const solvedErrorsRef = useRef(solvedErrors);
   const handledErrorsRef = useRef<Set<number>>(new Set());
@@ -143,20 +147,6 @@ export default function ErrorTrainer({
   useEffect(() => {
     handledErrorsRef.current = handledErrors;
   }, [handledErrors]);
-
-  // Reset training state when a new batch of errors is loaded
-  useEffect(() => {
-    if (errors.length !== prevErrorCountRef.current) {
-      setCurrentIndex(0);
-      setPhase("showing");
-      setMessage(null);
-      setSolvedErrors(new Set());
-      setSkippedErrors(new Set());
-      setSelectedSquare(null);
-      setBrowsePly(null);
-      prevErrorCountRef.current = errors.length;
-    }
-  }, [errors]);
 
   // Focus the trainer on mount: the trigger button is unmounted when the
   // full-screen view replaces the list, so focus would otherwise fall on body.
@@ -189,6 +179,26 @@ export default function ErrorTrainer({
     }
   }, []);
 
+  // Reset training state when a new batch of errors is loaded, even when the
+  // new batch has the same number of entries as the previous one.
+  useEffect(() => {
+    if (batchKey === prevBatchKeyRef.current) return;
+    prevBatchKeyRef.current = batchKey;
+    clearTimers();
+    setCurrentIndex(0);
+    setPhase("showing");
+    setMessage(null);
+    setSolvedErrors(new Set());
+    setSkippedErrors(new Set());
+    setSelectedSquare(null);
+    setBrowsePly(null);
+    setBoardFen(errors[0]?.fenBefore ?? "");
+    setLastMove(null);
+    setShowExplanation(false);
+    setShowBestMove(false);
+    setIsTransitioning(false);
+  }, [batchKey, errors, clearTimers]);
+
   // Run the full demonstration sequence for an error:
   //   fenBefore → (100 ms) animate the played move → (rounded hold) rewind → question.
   // The replay duration is rounded up to the next whole second (3 s → 4 s).
@@ -209,13 +219,14 @@ export default function ErrorTrainer({
         // Phase 2: animate the played move.
         setLastMove({ from: move.from, to: move.to });
         setBoardFen(move.fenAfter);
-        // Keep the position on screen for the rounded replay duration, then rewind.
+        // Keep the position on screen during both the slide and the hold, so
+        // the complete replay cycle ends at timing.totalMs.
         animationTimerRef.current = window.setTimeout(() => {
           animationTimerRef.current = 0;
           setLastMove({ from: move.to, to: move.from });
           setBoardFen(error.fenBefore);
           setPhase("question");
-        }, timing.holdMs);
+        }, timing.totalMs - DEMO_INIT_DELAY_MS);
       }, DEMO_INIT_DELAY_MS);
     },
     [clearTimers]
@@ -273,12 +284,13 @@ export default function ErrorTrainer({
   // position the user is looking at.
   const enterBrowse = useCallback(
     (ply: number) => {
+      if (isTransitioning) return;
       clearTimers();
       setIsTransitioning(false);
       setSelectedSquare(null);
       setBrowsePly(Math.max(0, Math.min(lastPly, ply)));
     },
-    [clearTimers, lastPly]
+    [clearTimers, isTransitioning, lastPly]
   );
 
   const exitBrowse = useCallback(() => {
@@ -314,10 +326,17 @@ export default function ErrorTrainer({
     if (!currentError) return;
     startAnimation(currentError, "main");
     return clearTimers;
-    // Only re-run when a different error becomes active; `currentError` is
-    // stable for a given index and startAnimation is memoised.
+    // `currentError` is tracked through its stable game/ply key and batchKey;
+    // startAnimation and clearTimers are memoised.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentOriginalIndex]);
+  }, [
+    currentOriginalIndex,
+    currentError?.game.game.id,
+    currentError?.ply,
+    batchKey,
+    startAnimation,
+    clearTimers,
+  ]);
 
   // Never leave a pending feedback timer behind after the trainer closes.
   useEffect(() => {
@@ -701,7 +720,7 @@ export default function ErrorTrainer({
             <div className="flex items-center gap-1.5">
               <button
                 onClick={() => enterBrowse(0)}
-                disabled={(browsing ? browsePly : currentError.ply) <= 0}
+                disabled={isTransitioning || (browsing ? browsePly : currentError.ply) <= 0}
                 aria-label="Début de la partie"
                 title="Début de la partie"
                 className="flex h-[34px] flex-1 items-center justify-center rounded-md border border-[#333d38] bg-[#1c2420] text-[#c0cec6] transition hover:bg-[#242e29] hover:text-white disabled:cursor-default disabled:opacity-30"
@@ -710,7 +729,7 @@ export default function ErrorTrainer({
               </button>
               <button
                 onClick={() => enterBrowse((browsing ? browsePly : currentError.ply) - 1)}
-                disabled={(browsing ? browsePly : currentError.ply) <= 0}
+                disabled={isTransitioning || (browsing ? browsePly : currentError.ply) <= 0}
                 aria-label="Coup précédent"
                 title="Coup précédent"
                 className="flex h-[34px] flex-1 items-center justify-center rounded-md border border-[#333d38] bg-[#1c2420] text-[#c0cec6] transition hover:bg-[#242e29] hover:text-white disabled:cursor-default disabled:opacity-30"
@@ -719,7 +738,7 @@ export default function ErrorTrainer({
               </button>
               <button
                 onClick={() => enterBrowse((browsing ? browsePly : currentError.ply) + 1)}
-                disabled={(browsing ? browsePly : currentError.ply) >= lastPly}
+                disabled={isTransitioning || (browsing ? browsePly : currentError.ply) >= lastPly}
                 aria-label="Coup suivant"
                 title="Coup suivant"
                 className="flex h-[34px] flex-1 items-center justify-center rounded-md border border-[#333d38] bg-[#1c2420] text-[#c0cec6] transition hover:bg-[#242e29] hover:text-white disabled:cursor-default disabled:opacity-30"
@@ -728,7 +747,7 @@ export default function ErrorTrainer({
               </button>
               <button
                 onClick={() => enterBrowse(lastPly)}
-                disabled={(browsing ? browsePly : currentError.ply) >= lastPly}
+                disabled={isTransitioning || (browsing ? browsePly : currentError.ply) >= lastPly}
                 aria-label="Fin de la partie"
                 title="Fin de la partie"
                 className="flex h-[34px] flex-1 items-center justify-center rounded-md border border-[#333d38] bg-[#1c2420] text-[#c0cec6] transition hover:bg-[#242e29] hover:text-white disabled:cursor-default disabled:opacity-30"
@@ -969,7 +988,8 @@ export default function ErrorTrainer({
                       rowRefs.current[mv.ply] = element;
                     }}
                     onClick={() => enterBrowse(mv.ply)}
-                    className={`flex w-full items-center gap-2 rounded-[3px] px-1.5 py-[5px] text-left font-mono text-[9.5px] transition-colors ${
+                    disabled={isTransitioning}
+                    className={`flex w-full items-center gap-2 rounded-[3px] px-1.5 py-[5px] text-left font-mono text-[9.5px] transition-colors disabled:cursor-default disabled:opacity-60 ${
                       isSelected
                         ? "bg-[#2a4035] font-bold text-white shadow-[inset_0_0_0_1px_#5a8f6e]"
                         : isErrorMove

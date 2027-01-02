@@ -30,7 +30,9 @@ import {
   movePrefixFor,
 } from "../lib/chesscom/format";
 import { accuracyByPhase } from "../lib/chesscom/skills";
+import { analyzeChessComGame, clearReviewCache } from "../lib/chesscom/review";
 import { buildShareText } from "../lib/chesscom/share";
+import type { EngineManager, ReviewPosition } from "../lib/engine/manager";
 import type {
   ChessComGame,
   GameReview,
@@ -420,6 +422,125 @@ describe("Chess.com API client", () => {
     ).rejects.toMatchObject({ code: "invalid" });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
+
+  it("sanitizes malformed API shapes and non-string profile fields", async () => {
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/player/alice")) {
+        return jsonResponse({
+          username: 42,
+          name: "  Alice  ",
+          avatar: 7,
+          country: "https://api.chess.com/pub/country/FR",
+          url: false,
+          title: 9,
+        });
+      }
+      if (url.endsWith("/games/archives")) return jsonResponse({ archives: "not-an-array" });
+      if (url.endsWith("/games")) return jsonResponse({ games: { nope: true } });
+      if (url.endsWith("/2024/01")) {
+        return jsonResponse({
+          games: [
+            {
+              pgn: "1. e4 e5 *",
+              end_time: 1_700_000_300,
+              rules: "chess",
+              url: 42,
+              eco: 99,
+              white: 7,
+              black: { username: 5, rating: "high", result: 1 },
+              time_control: 5,
+              rated: "yes",
+            },
+          ],
+        });
+      }
+      return jsonResponse(null);
+    });
+    const client = new ChessComClient({
+      gapMs: 0,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    await expect(client.getPlayer("alice")).resolves.toEqual({
+      username: "alice",
+      name: "Alice",
+      avatar: undefined,
+      countryCode: "FR",
+      url: undefined,
+      title: undefined,
+    });
+    await expect(client.getArchives("alice")).resolves.toEqual([]);
+    await expect(client.getCurrentGames("alice")).resolves.toEqual([]);
+    const monthGames = await client.getMonthGames(
+      "https://api.chess.com/pub/player/alice/games/2024/01"
+    );
+    expect(monthGames).toHaveLength(1);
+    expect(monthGames[0]).toMatchObject({
+      id: "Blancs-Noirs-1700000300",
+      url: "",
+      pgn: "1. e4 e5 *",
+      white: { username: "Blancs", rating: undefined },
+      black: { username: "Noirs", rating: undefined },
+      rated: false,
+      timeControl: undefined,
+      opening: undefined,
+    });
+    const nullProfile = new ChessComClient({
+      gapMs: 0,
+      fetchImpl: (async () => jsonResponse(null)) as unknown as typeof fetch,
+    });
+    await expect(nullProfile.getPlayer("bob")).rejects.toMatchObject({ code: "invalid" });
+  });
+});
+
+describe("Chess.com review", () => {
+  it("builds the final book explanation with the last-book wording", async () => {
+    clearReviewCache();
+    const pgn = `[Event "Live Chess"]
+[Site "Chess.com"]
+[Date "2024.01.01"]
+[White "Alice"]
+[Black "Bob"]
+[Result "*"]
+[TimeControl "600"]
+
+1. e4 e5 *`;
+    const game = makeGame({ id: "book-game", pgn, result: "*", status: "terminee" });
+    const reviewPosition = async (options: { fen: string }): Promise<ReviewPosition> => {
+      const turn = options.fen.split(" ")[1] === "b" ? ("b" as const) : ("w" as const);
+      const best = {
+        san: "e4",
+        from: "e2",
+        to: "e4",
+        uci: "e2e4",
+        evalCp: 20,
+        rank: 1,
+        pv: ["e4"],
+      };
+      return {
+        fen: options.fen,
+        turn,
+        evalCp: 20,
+        best,
+        top: [best],
+        depth: 12,
+        nodes: 0,
+        timeMs: 0,
+      };
+    };
+    const engine = { reviewPosition } as unknown as EngineManager;
+    const review = await analyzeChessComGame(engine, game, {
+      depth: 12,
+      movetime: 280,
+      multipv: 3,
+      userElo: 1600,
+      userColor: "w",
+    });
+    expect(review.moves).toHaveLength(2);
+    expect(review.moves[0]).toMatchObject({ isBook: true, isLastBook: false });
+    expect(review.moves[1]).toMatchObject({ isBook: true, isLastBook: true });
+    expect(review.moves[1].explanation.title).toContain("dernier coup théorique");
+  });
 });
 
 describe("Chess.com coach", () => {
@@ -438,7 +559,7 @@ describe("Chess.com coach", () => {
   });
 
   it("builds a factual book explanation and opening line", () => {
-    expect(openingLine("Modern Defense", "e4")).toBe("Modern Defense with 1.e4");
+    expect(openingLine("Modern Defense", "e4")).toBe("Modern Defense (1.e4)");
     const explanation = buildCoachExplanation({
       san: "e4",
       color: "w",
@@ -452,7 +573,7 @@ describe("Chess.com coach", () => {
       bestTo: "e4",
       playedFrom: "e2",
       playedTo: "e4",
-      openingName: "Modern Defense with 1.e4",
+      openingName: "Modern Defense (1.e4)",
       firstMoveSan: "e4",
       isBook: true,
       isLastBook: true,

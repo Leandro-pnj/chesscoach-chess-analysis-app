@@ -270,8 +270,8 @@ export function formatEval(cp: number, withSign = true, mate?: number): string {
     const distance = Math.min(1000, Math.abs(mate));
     return mate > 0 ? `M${distance}` : `−M${distance}`;
   }
-  if (cp >= 9000) return "#";
-  if (cp <= -9000) return "−#";
+  if (cp >= 90_000) return "#";
+  if (cp <= -90_000) return "−#";
   const value = cp / 100;
   const rounded = Math.abs(value) >= 10 ? value.toFixed(1) : value.toFixed(2);
   if (value > 0 && withSign) return `+${rounded}`;

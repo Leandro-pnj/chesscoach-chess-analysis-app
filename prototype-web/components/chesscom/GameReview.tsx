@@ -212,6 +212,7 @@ export default function GameReview({
         target?.tagName === "SELECT" ||
         target?.isContentEditable;
       if (typing) return;
+      if (skillsOpen || shareOpen) return;
       if (event.key === "ArrowLeft") {
         event.preventDefault();
         go(ply - 1);
@@ -236,7 +237,7 @@ export default function GameReview({
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [go, lastPly, ply]);
+  }, [go, lastPly, ply, skillsOpen, shareOpen]);
 
   const togglePlay = () => {
     if (autoplay) {

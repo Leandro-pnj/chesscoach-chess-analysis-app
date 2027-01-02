@@ -19,7 +19,7 @@ import {
 } from "../../lib/chess";
 import { EngineManager } from "../../lib/engine/manager";
 import { pickBotCandidate } from "../../lib/engine/bot";
-import { popSnapshotForUser } from "../../lib/coach/brain";
+import { hasSnapshotForUser, popSnapshotForUser } from "../../lib/coach/brain";
 import ChessBoard from "../ChessBoard";
 import { Progress, Tag } from "../ui";
 import TrainingShell from "./TrainingShell";
@@ -139,6 +139,7 @@ export default function FreePlayExercise({
   const cadenceConfig = CADENCES.find((item) => item.id === cadence) ?? CADENCES[2];
   const turn = (fen.split(" ")[1] === "b" ? "b" : "w") as Color;
   const canPlay = phase === "playing" && turn === userColor && !thinking;
+  const canUndo = hasSnapshotForUser(snapshots, userColor);
   const targets = canPlay ? legalTargets(fen, selected) : [];
   const finished = phase === "over";
 
@@ -359,7 +360,7 @@ export default function FreePlayExercise({
   };
 
   const undo = () => {
-    if (phase !== "playing" || thinking || snapshots.length === 0) return;
+    if (phase !== "playing" || thinking || !canUndo) return;
     const { snapshot, remaining } = popSnapshotForUser(snapshots, userColor);
     if (!snapshot) return;
     botTokenRef.current += 1;
@@ -670,7 +671,7 @@ export default function FreePlayExercise({
               <button
                 type="button"
                 onClick={undo}
-                disabled={phase !== "playing" || thinking || snapshots.length === 0}
+                disabled={phase !== "playing" || thinking || !canUndo}
                 className="btn-ghost flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-[9.5px] font-bold disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Undo2 size={12} /> Annuler

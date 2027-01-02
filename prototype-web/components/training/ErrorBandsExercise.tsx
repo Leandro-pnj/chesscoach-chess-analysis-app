@@ -101,6 +101,7 @@ interface SessionReport {
 interface DrillState {
   item: ErrorReportItem;
   fen: string;
+  lastMove: LastMove | null;
   selected: string | null;
   message: Message | null;
   hint: { from: string; to: string; san: string } | null;
@@ -472,6 +473,7 @@ export default function ErrorBandsExercise({
     setDrill({
       item,
       fen: item.fenBefore,
+      lastMove: null,
       selected: null,
       message: null,
       hint: null,
@@ -492,6 +494,8 @@ export default function ErrorBandsExercise({
       const nextCorrected = drill.item.index;
       setDrill({
         ...drill,
+        fen: move.fen,
+        lastMove: { from: move.from ?? from, to: move.to ?? to },
         solved: true,
         selected: null,
         message: {
@@ -904,6 +908,7 @@ export default function ErrorBandsExercise({
                 onPieceDrop={playDrillMove}
                 selectedSquare={drill.selected}
                 targets={drill.solved ? [] : drillTargets}
+                lastMove={drill.lastMove}
                 bestAlternativeMove={drill.hint ? { from: drill.hint.from, to: drill.hint.to } : null}
                 showArrows={Boolean(drill.hint)}
                 showCoordinates={settings.showCoordinates}
